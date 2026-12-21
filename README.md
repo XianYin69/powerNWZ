@@ -17,10 +17,15 @@
 依赖：`wayland-client`、`wayland-cursor`、`xkbcommon`、`freetype2`、`fontconfig`；运行时 `ffplay`/`ffmpeg`/`pactl`；协议 XML 随仓库（`proto/`）。
 
 ```sh
-make                       # 生成 powerwalkman
-./powerwalkman             # 默认 /run/media/ethanyan/WALKMAN
-./powerwalkman <挂载点>    # 指定设备根
+make                              # 生成 powerwalkman
+./powerwalkman                    # 默认 /run/media/ethanyan/WALKMAN
+./powerwalkman <挂载点>           # 指定设备根
+./powerwalkman --maximized        # 启动即最大化
 ```
+
+WALKMAN 未连接时程序照常以**离线模式**打开（可浏览设置、编辑媒体库）；插入设备后每秒自动检测并刷新媒体库，断开时自动停止播放。
+
+HiDPI：按 `wl_output` 的 scale 渲染缓冲区并用 `wl_surface_set_buffer_scale`，画面不糊。窗口支持最大化（F11 切换或双击系统标题栏），尺寸变化时重建缓冲区、布局自适应。字体为 Inter SemiBold + Noto Sans CJK SC Bold，字号加大。
 
 命令行：
 
@@ -28,6 +33,8 @@ make                       # 生成 powerwalkman
 ./powerwalkman --set-library <本机媒体库路径>        # 设置同步用媒体库
 ./powerwalkman --sync-now <本机媒体库> <设备根>      # 一次性双向同步
 ```
+
+媒体库路径三种改法：① 设置面板点击输入框键盘输入后 Enter；② 打开设置面板后把文件夹拖进窗口；③ 上面命令行 `--set-library`。中文路径用 ② 或 ③ 最稳（无需输入法）。
 
 ## 快捷键
 

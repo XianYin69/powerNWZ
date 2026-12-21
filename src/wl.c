@@ -56,8 +56,9 @@ static pw_shm *shm_create(pw_window *w) {
     pw_shm *s = calloc(1, sizeof(*s));
     if (!s) return NULL;
     s->w = w;
-    int stride = w->width * 4;
-    size_t sz = (size_t)stride * w->height;
+    int sc = w->scale > 0 ? w->scale : 1;
+    int stride = w->width * sc * 4;
+    size_t sz = (size_t)stride * (w->height * sc);
     for (int i = 0; i < 2; i++) {
         pw_buf *b = &s->bufs[i];
         b->shm_fd = -1;
@@ -69,7 +70,7 @@ static pw_shm *shm_create(pw_window *w) {
         if (data == MAP_FAILED) { close(fd); shm_destroy(s); return NULL; }
         struct wl_shm_pool *pool = wl_shm_create_pool(w->shm, fd, (int32_t)sz);
         if (!pool) { munmap(data, sz); close(fd); shm_destroy(s); return NULL; }
-        b->buffer = wl_shm_pool_create_buffer(pool, 0, w->width, w->height, stride, WL_SHM_FORMAT_ARGB8888);
+        b->buffer = wl_shm_pool_create_buffer(pool, 0, w->width * sc, w->height * sc, stride, WL_SHM_FORMAT_ARGB8888);
         wl_shm_pool_destroy(pool);
         if (!b->buffer) { munmap(data, sz); close(fd); shm_destroy(s); return NULL; }
         wl_buffer_add_listener(b->buffer, &buffer_listener, b);
@@ -96,8 +97,19 @@ static const struct xdg_surface_listener xdg_surface_listener = { .configure = x
 static void xdg_toplevel_configure(void *data, struct xdg_toplevel *t,
                                    int32_t width, int32_t height, struct wl_array *states) {
     pw_window *w = data;
-    (void)states;
-    if (width > 0 && height > 0) { w->width = width; w->height = height; }
+    (void)t;
+    bool max = false;
+    for (size_t i = 0; i + sizeof(uint32_t) <= states->size; i += sizeof(uint32_t)) {
+        uint32_t st;
+        memcpy(&st, (char *)states->data + i, sizeof(st));
+        if (st == XDG_TOPLEVEL_STATE_MAXIMIZED) { max = true; break; }
+    }
+    w->maximized = max;
+    if (width > 0 && height > 0 &&
+        (width != w->width || height != w->height)) {
+        w->pending_w = width; w->pending_h = height;
+        w->need_resize = true;
+    }
 }
 static void xdg_toplevel_close(void *data, struct xdg_toplevel *t) {
     pw_window *w = data;
@@ -306,12 +318,46 @@ static const struct wl_data_device_listener data_device_listener = {
     .selection = data_device_selection,
 };
 
+/* ------------ wl_output（HiDPI scale） ------------ */
+static void output_geometry(void *d, struct wl_output *o, int32_t x, int32_t y,
+                            int32_t physical_w, int32_t physical_h, int32_t subpixel,
+                            const char *make, const char *model, int32_t transform) {
+    (void)d; (void)o; (void)x; (void)y; (void)physical_w; (void)physical_h;
+    (void)subpixel; (void)make; (void)model; (void)transform;
+}
+static void output_mode(void *d, struct wl_output *o, uint32_t flags,
+                        int32_t w, int32_t h, int32_t refresh) {
+    (void)d; (void)o; (void)flags; (void)w; (void)h; (void)refresh;
+}
+static void output_done(void *d, struct wl_output *o) { (void)d; (void)o; }
+static void output_scale(void *d, struct wl_output *o, int32_t scale) {
+    pw_window *w = d;
+    (void)o;
+    if (scale >= 1 && scale <= 4) w->scale = scale;
+}
+static void output_name(void *d, struct wl_output *o, const char *name) { (void)d; (void)o; (void)name; }
+static void output_description(void *d, struct wl_output *o, const char *desc) { (void)d; (void)o; (void)desc; }
+static const struct wl_output_listener output_listener = {
+    .geometry = output_geometry,
+    .mode = output_mode,
+    .done = output_done,
+    .scale = output_scale,
+    .name = output_name,
+    .description = output_description,
+};
+
 /* ------------ registry ------------ */
 static void registry_global(void *data, struct wl_registry *reg, uint32_t id,
                             const char *name, uint32_t version) {
     pw_window *w = data;
     if (strcmp(name, "wl_compositor") == 0)
         w->compositor = wl_registry_bind(reg, id, &wl_compositor_interface, 4);
+    else if (strcmp(name, "wl_output") == 0) {
+        if (!w->output) {
+            w->output = wl_registry_bind(reg, id, &wl_output_interface, 3);
+            wl_output_add_listener(w->output, &output_listener, w);
+        }
+    }
     else if (strcmp(name, "wl_shm") == 0)
         w->shm = wl_registry_bind(reg, id, &wl_shm_interface, 1);
     else if (strcmp(name, "wl_seat") == 0)
@@ -376,10 +422,15 @@ pw_window *pw_window_create(int width, int height) {
     pw_window_set_title(w, "powerWALKMAN");
     xdg_toplevel_set_min_size(w->toplevel, 760, 520);
 
-    w->width = width; w->height = height;
-    w->canvas.w = width; w->canvas.h = height; w->canvas.stride = width;
-    w->canvas.px = calloc((size_t)width * height, sizeof(uint32_t));
+    if (w->scale < 1) w->scale = 1;
+    w->width = width; w->height = height;   /* 逻辑尺寸 */
+    w->canvas.scale = w->scale;
+    w->canvas.w = width * w->scale;
+    w->canvas.h = height * w->scale;
+    w->canvas.stride = w->canvas.w;
+    w->canvas.px = calloc((size_t)w->canvas.w * w->canvas.h, sizeof(uint32_t));
     if (!w->canvas.px) { pw_window_destroy(w); return NULL; }
+    wl_surface_set_buffer_scale(w->surface, w->scale);
 
     g_shm = shm_create(w);
     if (!g_shm) { pw_window_destroy(w); return NULL; }
@@ -430,16 +481,26 @@ void pw_window_commit(pw_window *w) {
     memcpy(b->data, w->canvas.px, (size_t)w->canvas.stride * w->canvas.h * 4);
     b->busy = true;
     wl_surface_attach(w->surface, b->buffer, 0, 0);
-    wl_surface_damage(w->surface, 0, 0, w->width, w->height);
+    wl_surface_damage(w->surface, 0, 0, w->canvas.w, w->canvas.h);
     wl_surface_commit(w->surface);
     wl_display_flush(w->display);
 }
 
 bool pw_window_resize(pw_window *w, int nw, int nh) {
     if (nw <= 0 || nh <= 0) return false;
-    if (nw == w->width && nh == w->height) return false;
-    fprintf(stderr, "resize 暂未实现\n");
-    return false;
+    int s = w->scale > 0 ? w->scale : 1;
+    /* 先销毁旧 shm 与 canvas */
+    if (g_shm) { shm_destroy(g_shm); g_shm = NULL; }
+    free(w->canvas.px);
+    w->width = nw; w->height = nh;
+    w->canvas.scale = s;
+    w->canvas.w = nw * s; w->canvas.h = nh * s; w->canvas.stride = nw * s;
+    w->canvas.px = calloc((size_t)w->canvas.w * w->canvas.h, sizeof(uint32_t));
+    if (!w->canvas.px) return false;
+    g_shm = shm_create(w);
+    if (!g_shm) return false;
+    w->need_resize = false;
+    return true;
 }
 
 int pw_wl_scroll_delta(void) {

@@ -8,6 +8,7 @@
 #include <poll.h>
 #include "dnd.h"
 #include "sync.h"
+#include "xdg-shell-client-protocol.h"
 
 static pw_app *g_app = NULL;
 
@@ -44,6 +45,7 @@ static void sync_lyrics(pw_app *app) {
 
 int main(int argc, char **argv) {
     const char *root = "/run/media/ethanyan/WALKMAN";
+    bool start_maximized = false;
     /* 命令行：--set-library <路径> 设置媒体库后退出 */
     if (argc == 3 && strcmp(argv[1], "--set-library") == 0) {
         pw_sync_set_library(argv[2]);
@@ -57,15 +59,16 @@ int main(int argc, char **argv) {
         printf("同步%s%s\n", rc == 0 ? "完成" : "失败", rc == 0 ? "" : err);
         return rc;
     }
-    if (argc > 1 && argv[1][0] != '-') root = argv[1];
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--maximized") == 0) start_maximized = true;
+        else if (argv[i][0] != '-') root = argv[i];
+    }
 
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
 
-    if (!pw_device_is_mounted(root)) {
-        fprintf(stderr, "WALKMAN 未挂载于 %s\n", root);
-        return 1;
-    }
+    bool mounted = pw_device_is_mounted(root);
+    if (!mounted) fprintf(stderr, "WALKMAN 未挂载于 %s，以离线模式启动（可浏览/设置，插入设备后可刷新）\n", root);
 
     pw_app *app = calloc(1, sizeof(*app));
     if (!app) return 1;
@@ -76,19 +79,18 @@ int main(int argc, char **argv) {
 
     app->dev = pw_device_scan(root);
     if (!app->dev) { fprintf(stderr, "设备扫描失败\n"); return 1; }
-    printf("已连接 %s (%s)，%d 首音乐，%d 个播客\n",
-           app->dev->model, app->dev->device_id, app->dev->ntracks, app->dev->npodcasts);
+    printf("%s %s，%d 首音乐，%d 个播客\n",
+           app->dev->connected ? "已连接" : "离线模式",
+           app->dev->model, app->dev->ntracks, app->dev->npodcasts);
 
     app->audio = pw_audio_new();
-    if (!app->dev->ntracks) {
-        fprintf(stderr, "未找到音频文件\n");
-        return 1;
-    }
     pw_audio_set_queue(app->audio, app->dev->tracks, app->dev->ntracks, 0);
-    pw_audio_load_cover(app->audio, pw_audio_current(app->audio));
+    if (app->dev->ntracks > 0)
+        pw_audio_load_cover(app->audio, pw_audio_current(app->audio));
 
     app->win = pw_window_create(WIN_W, WIN_H);
     if (!app->win) { fprintf(stderr, "Wayland 窗口创建失败\n"); return 1; }
+    if (start_maximized) xdg_toplevel_set_maximized(app->win->toplevel);
     app->cat = CAT_MUSIC;
     app->selected = 0;
     app->focus = UI_FOCUS_NONE;
@@ -96,6 +98,7 @@ int main(int argc, char **argv) {
     snprintf(app->lib_edit, sizeof(app->lib_edit), "%s", pw_sync_library());
 
     int64_t last = now_ms();
+    int64_t last_dev_check = 0;
     while (!app->win->closed) {
         /* 非阻塞处理输入 */
         pw_window_poll(app->win);
@@ -119,7 +122,14 @@ int main(int argc, char **argv) {
         if (dropped) {
             pw_pathlist *lst = pw_pathlist_parse_uri_list(dropped);
             free(dropped);
-            if (lst && lst->n > 0) {
+            /* 设置面板打开时：拖目录到窗口即设为媒体库路径（支持中文路径） */
+            if (app->show_settings && lst && lst->n > 0) {
+                snprintf(app->lib_edit, sizeof(app->lib_edit), "%s", lst->paths[0]);
+                pw_sync_set_library(app->lib_edit);
+                snprintf(app->notice, sizeof(app->notice), "媒体库已设为 %.120s", app->lib_edit);
+                app->notice_until = (int)time(NULL) + 6;
+                pw_pathlist_free(lst);
+            } else if (lst && lst->n > 0) {
                 pw_import_result res = pw_import_many(app->dev->root,
                         (const char *const *)lst->paths, lst->n, app->auto_transcode);
                 snprintf(app->notice, sizeof(app->notice),
@@ -142,13 +152,41 @@ int main(int argc, char **argv) {
         int dt = (int)(t - last);
         if (dt > 500) dt = 500;
         last = t;
+
+        /* 每秒检查设备插拔：状态变化时自动重新扫描 */
+        if (t - last_dev_check > 1000) {
+            last_dev_check = t;
+            bool now_mounted = pw_device_is_mounted(root);
+            if (now_mounted != app->dev->connected) {
+                /* 断开时停止播放并释放正在读设备的资源 */
+                if (!now_mounted && app->audio) {
+                    if (app->audio->pid > 0) kill(app->audio->pid, SIGTERM);
+                    app->audio->pid = -1;
+                    app->audio->playing = false;
+                }
+                pw_lyrics_free(app->lyrics);
+                app->lyrics = NULL;
+                free(app->lyrics_path);
+                app->lyrics_path = NULL;
+                pw_device_free(app->dev);
+                app->dev = pw_device_scan(root);
+                if (app->dev) {
+                    pw_audio_set_queue(app->audio, app->dev->tracks, app->dev->ntracks, 0);
+                    app->selected = 0; app->scroll = 0;
+                    snprintf(app->notice, sizeof(app->notice), "%s",
+                             now_mounted ? "WALKMAN 已连接，媒体库已刷新" : "WALKMAN 已断开，进入离线模式");
+                    app->notice_until = (int)time(NULL) + 6;
+                }
+            }
+        }
+
         pw_audio_tick(app->audio, dt);
         sync_lyrics(app);
 
-        /* 当前 shm 缓冲固定为初始尺寸，窗口 configure 变化时钳回，避免越界写 */
-        app->win->width = WIN_W; app->win->height = WIN_H;
-        app->win->canvas.w = WIN_W; app->win->canvas.h = WIN_H;
-        app->win->canvas.stride = WIN_W;
+        /* 窗口尺寸变化（最大化/拖拽调整）时重建缓冲区 */
+        if (app->win->need_resize) {
+            pw_window_resize(app->win, app->win->pending_w, app->win->pending_h);
+        }
 
         pw_ui_render(app);
         pw_window_commit(app->win);

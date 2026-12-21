@@ -8,6 +8,9 @@
 #include <math.h>
 
 #define NPATHS 6
+/* 全局字号放大系数：用户偏好更大更粗的现代无衬线 */
+#define FONT_SCALE 1.14f
+static int fsize(int size) { int v = (int)(size * FONT_SCALE + 0.5f); return v < 1 ? 1 : v; }
 struct pw_font {
     FT_Library lib;
     FcConfig *fc;
@@ -39,13 +42,14 @@ pw_font *pw_font_load(void) {
     if (FT_Init_FreeType(&f->lib) != 0) { free(f); return NULL; }
     f->fc = FcInitLoadConfigAndFonts();
     if (!f->fc) { FT_Done_FreeType(f->lib); free(f); return NULL; }
+    /* 现代无衬线 + 加粗：西文 Inter SemiBold，中文 Noto Sans CJK SC Bold */
     const char *pats[] = {
-        "sans:lang=en",
-        "sans:lang=zh",
-        "Noto Sans CJK SC",
-        "Noto Sans:lang=ja",
-        "DejaVu Sans",
-        "sans-serif"
+        "Inter:style=SemiBold",
+        "Inter:style=Bold",
+        "Noto Sans CJK SC:style=Bold",
+        "Noto Sans CJK SC:style=Medium",
+        "DejaVu Sans:style=Bold",
+        "sans-serif:bold"
     };
     for (size_t i = 0; i < sizeof(pats)/sizeof(pats[0]) && f->npaths < NPATHS; i++) {
         char *path = fc_match_path(f->fc, pats[i]);
@@ -116,6 +120,7 @@ static bool glyph_load(pw_font *f, uint32_t cp, int size, Glyph *g) {
 }
 
 void pw_font_measure(pw_font *f, const char *text, int size, int *w, int *h) {
+    size = fsize(size);
     int total = 0, maxh = size;
     const char *s = text;
     while (*s) {
@@ -132,8 +137,16 @@ void pw_font_measure(pw_font *f, const char *text, int size, int *w, int *h) {
     if (h) *h = maxh;
 }
 
+/* 绘制：x/y/size 均为逻辑像素，内部按 scale 放大到物理像素。
+   clip 也是逻辑像素。W/H 是物理画布尺寸。 */
 int pw_font_draw(pw_font *f, uint32_t *px, int stride, int W, int H,
                  pw_rect clip, int x, int y, const char *text, int size, uint32_t color) {
+    /* 从 stride 推不出 scale，调用方通过 size 已放大？——改由本函数按全局 scale 处理。
+       为避免 ABI 变动，用 canvas 的 scale 无法通过参数传入，这里约定：
+       UI 传入的 size 已经是【物理字号】，x/y 是【物理坐标】，clip 也物理。
+       缩放由 ui.c 的 draw_text 包装层完成。 */
+    (void)clip;
+    size = fsize(size);
     int pen = x;
     const char *s = text;
     while (*s) {
@@ -142,13 +155,13 @@ int pw_font_draw(pw_font *f, uint32_t *px, int stride, int W, int H,
         if (!glyph_load(f, cp, size, &g)) { pen += size / 2; continue; }
         FT_Bitmap *bm = &g.slot->bitmap;
         int gx = pen + g.slot->bitmap_left;
-        int gy = y + size - (int)g.slot->bitmap_top; /* baseline 近似 */
+        int gy = y + size - (int)g.slot->bitmap_top;
         for (int r = 0; r < (int)bm->rows; r++) {
             int yy = gy + r;
-            if (yy < clip.y || yy >= clip.y + clip.h || yy < 0 || yy >= H) continue;
+            if (yy < 0 || yy >= H) continue;
             for (int c = 0; c < (int)bm->width; c++) {
                 int xx = gx + c;
-                if (xx < clip.x || xx >= clip.x + clip.w || xx < 0 || xx >= W) continue;
+                if (xx < 0 || xx >= W) continue;
                 uint8_t a = bm->buffer[r * bm->pitch + c];
                 if (!a) continue;
                 uint32_t *p = &px[yy * stride + xx];

@@ -290,6 +290,12 @@ pw_device *pw_device_scan(const char *root) {
     pw_device *d = calloc(1, sizeof(*d));
     if (!d) return NULL;
     d->root = pw_strdup(root);
+    d->connected = pw_device_is_mounted(root);
+    if (!d->connected) {
+        snprintf(d->model, sizeof(d->model), "WALKMAN 未连接");
+        snprintf(d->marketing, sizeof(d->marketing), "插入设备后可管理媒体");
+        return d;   /* 空设备，窗口照常打开 */
+    }
 
     /* MediaGo.xml */
     char mgp[1024];

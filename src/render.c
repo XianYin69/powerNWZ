@@ -1,7 +1,8 @@
 #include "pw.h"
 #include <string.h>
 
-/* 颜色为 0xAARRGGBB，画布为 0xAARRGGBB（KDE wl_shm 常用 ARG8888，实际写小端 -> BGRA 布局由 wl.c 转换） */
+/* 颜色 0xAARRGGBB。渲染 API 一律接收【逻辑坐标】，内部按 canvas.scale 放大到物理像素。
+   这样 UI 代码无需关心 HiDPI，KWin 也不需要拉伸 buffer。 */
 uint32_t pw_blend(uint32_t dst, uint32_t src, uint32_t alpha) {
     if (alpha >= 255) return src;
     if (alpha == 0) return dst;
@@ -13,10 +14,15 @@ uint32_t pw_blend(uint32_t dst, uint32_t src, uint32_t alpha) {
     return 0xFF000000u | (r << 16) | (g << 8) | b;
 }
 
+#define S(c) ((c)->scale > 0 ? (c)->scale : 1)
+
 void pw_fill(pw_canvas *c, pw_rect r, uint32_t color) {
-    int x0 = r.x < 0 ? 0 : r.x, y0 = r.y < 0 ? 0 : r.y;
-    int x1 = r.x + r.w > c->w ? c->w : r.x + r.w;
-    int y1 = r.y + r.h > c->h ? c->h : r.y + r.h;
+    int s = S(c);
+    int x0 = r.x * s, y0 = r.y * s, x1 = (r.x + r.w) * s, y1 = (r.y + r.h) * s;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > c->w) x1 = c->w;
+    if (y1 > c->h) y1 = c->h;
     if (x0 >= x1 || y0 >= y1) return;
     for (int y = y0; y < y1; y++)
         for (int x = x0; x < x1; x++)
@@ -24,9 +30,12 @@ void pw_fill(pw_canvas *c, pw_rect r, uint32_t color) {
 }
 
 void pw_fill_alpha(pw_canvas *c, pw_rect r, uint32_t color, uint32_t alpha) {
-    int x0 = r.x < 0 ? 0 : r.x, y0 = r.y < 0 ? 0 : r.y;
-    int x1 = r.x + r.w > c->w ? c->w : r.x + r.w;
-    int y1 = r.y + r.h > c->h ? c->h : r.y + r.h;
+    int s = S(c);
+    int x0 = r.x * s, y0 = r.y * s, x1 = (r.x + r.w) * s, y1 = (r.y + r.h) * s;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > c->w) x1 = c->w;
+    if (y1 > c->h) y1 = c->h;
     if (x0 >= x1 || y0 >= y1) return;
     for (int y = y0; y < y1; y++)
         for (int x = x0; x < x1; x++) {
@@ -54,16 +63,18 @@ void pw_roundrect(pw_canvas *c, pw_rect r, int radius, uint32_t color) {
 }
 
 void pw_roundrect_alpha(pw_canvas *c, pw_rect r, int radius, uint32_t color, uint32_t alpha) {
-    if (radius > r.w / 2) radius = r.w / 2;
-    if (radius > r.h / 2) radius = r.h / 2;
-    int rr = radius * radius;
-    for (int y = r.y; y < r.y + r.h; y++) {
-        for (int x = r.x; x < r.x + r.w; x++) {
-            int cx = x < r.x + radius ? r.x + radius : (x >= r.x + r.w - radius ? r.x + r.w - radius - 1 : x);
-            int cy = y < r.y + radius ? r.y + radius : (y >= r.y + r.h - radius ? r.y + r.h - radius - 1 : y);
-            if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) {
+    int s = S(c);
+    int x0 = r.x * s, y0 = r.y * s, w = r.w * s, h = r.h * s, rad = radius * s;
+    if (rad > w / 2) rad = w / 2;
+    if (rad > h / 2) rad = h / 2;
+    int rr = rad * rad;
+    for (int y = y0; y < y0 + h; y++) {
+        for (int x = x0; x < x0 + w; x++) {
+            int cx = x < x0 + rad ? x0 + rad : (x >= x0 + w - rad ? x0 + w - rad - 1 : x);
+            int cy = y < y0 + rad ? y0 + rad : (y >= y0 + h - rad ? y0 + h - rad - 1 : y);
+            if (x >= 0 && y >= 0 && x < c->w && y < c->h) {
                 int dx = x - cx, dy = y - cy;
-                if (dx * dx + dy * dy <= rr || radius == 0) {
+                if (dx * dx + dy * dy <= rr || rad == 0) {
                     uint32_t *p = &c->px[y * c->stride + x];
                     *p = pw_blend(*p, color, alpha);
                 }
@@ -72,23 +83,25 @@ void pw_roundrect_alpha(pw_canvas *c, pw_rect r, int radius, uint32_t color, uin
     }
 }
 
-/* 最近邻缩放 RGBA -> 画布。src 为 RGBA（R 低字节? 这里按 stb 输出 RGBA 顺序） */
+/* 最近邻缩放 RGBA -> 画布。dst 为逻辑坐标。src 为 RGBA(stb 顺序)。 */
 void pw_blit_rgba(pw_canvas *c, const uint8_t *src, int sw, int sh, pw_rect dst) {
     if (!src || sw <= 0 || sh <= 0 || dst.w <= 0 || dst.h <= 0) return;
-    for (int y = 0; y < dst.h; y++) {
-        int sy = y * sh / dst.h;
+    int s = S(c);
+    int dx0 = dst.x * s, dy0 = dst.y * s, dw = dst.w * s, dh = dst.h * s;
+    for (int y = 0; y < dh; y++) {
+        int sy = y * sh / dh;
         if (sy >= sh) sy = sh - 1;
-        for (int x = 0; x < dst.w; x++) {
-            int sx = x * sw / dst.w;
+        for (int x = 0; x < dw; x++) {
+            int sx = x * sw / dw;
             if (sx >= sw) sx = sw - 1;
-            const uint8_t *s = src + (sy * sw + sx) * 4;
-            uint8_t a = s[3];
+            const uint8_t *p = src + (sy * sw + sx) * 4;
+            uint8_t a = p[3];
             if (a == 0) continue;
-            int dx = dst.x + x, dy = dst.y + y;
-            if (dx < 0 || dy < 0 || dx >= c->w || dy >= c->h) continue;
-            uint32_t col = 0xFF000000u | ((uint32_t)s[0] << 16) | ((uint32_t)s[1] << 8) | s[2];
-            uint32_t *p = &c->px[dy * c->stride + dx];
-            *p = pw_blend(*p, col, a);
+            int px = dx0 + x, py = dy0 + y;
+            if (px < 0 || py < 0 || px >= c->w || py >= c->h) continue;
+            uint32_t col = 0xFF000000u | ((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8) | p[2];
+            uint32_t *d = &c->px[py * c->stride + px];
+            *d = pw_blend(*d, col, a);
         }
     }
 }

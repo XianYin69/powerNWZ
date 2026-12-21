@@ -1,4 +1,5 @@
 #include "pw.h"
+#include "xdg-shell-client-protocol.h"
 #include "sync.h"
 #include "manuals.h"
 #include "transcode.h"
@@ -9,14 +10,17 @@
 #include <time.h>
 
 /* 布局 */
+/* 布局按窗口实时逻辑尺寸计算，支持最大化/resize */
+#define VW          (app->win->width)
+#define VH          (app->win->height)
 #define LIST_X      (SIDEBAR_W)
 #define LIST_Y      (HEADER_H)
-#define LIST_W      (WIN_W - SIDEBAR_W - 330)
-#define LIST_H      (WIN_H - HEADER_H - NOWPLAY_H)
-#define DETAIL_X    (WIN_W - 330)
+#define LIST_W      (VW - SIDEBAR_W - 330)
+#define LIST_H      (VH - HEADER_H - NOWPLAY_H)
+#define DETAIL_X    (VW - 330)
 #define DETAIL_Y    (HEADER_H)
 #define DETAIL_W    330
-#define DETAIL_H    (WIN_H - HEADER_H - NOWPLAY_H)
+#define DETAIL_H    (VH - HEADER_H - NOWPLAY_H)
 
 /* 控件命中区域（渲染时填充，点击时读取） */
 static pw_rect g_search_box;
@@ -65,9 +69,13 @@ static void rebuild_filtered(pw_app *app) {
         if (matches_search(app, list[i])) g_filtered[g_nfiltered++] = list[i];
 }
 
+static int ui_scale(pw_app *app) { return app->win->canvas.scale > 0 ? app->win->canvas.scale : 1; }
+
 static void draw_text(pw_app *app, pw_rect clip, int x, int y, const char *text, int size, uint32_t color) {
+    int s = ui_scale(app);
+    pw_rect pc = { clip.x*s, clip.y*s, clip.w*s, clip.h*s };
     pw_font_draw(app->font, app->win->canvas.px, app->win->canvas.stride,
-                 app->win->canvas.w, app->win->canvas.h, clip, x, y, text, size, color);
+                 app->win->canvas.w, app->win->canvas.h, pc, x*s, y*s, text, size*s, color);
 }
 
 static void draw_text_r(pw_app *app, pw_rect clip, int right, int y, const char *text, int size, uint32_t color) {
@@ -146,7 +154,7 @@ void pw_ui_render(pw_app *app) {
     draw_text(app, (pw_rect){88, 0, 300, HEADER_H}, 88, 22, "powerWALKMAN", 22, PW_TEXT);
     char sub[256];
     snprintf(sub, sizeof(sub), "%s  ·  %s", app->dev->marketing[0] ? app->dev->marketing : app->dev->model,
-             app->dev->device_id[0] ? "已连接" : "已挂载");
+             app->dev->connected ? "已连接" : "未连接");
     draw_text(app, (pw_rect){88, 0, 460, HEADER_H}, 88, 52, sub, 13, PW_TEXT_DIM);
 
     /* 搜索框 */
@@ -165,8 +173,8 @@ void pw_ui_render(pw_app *app) {
         pw_fill(c, (pw_rect){g_search_box.x+32+tw, g_search_box.y+9, 1, 20}, PW_ACCENT);
     }
 
-    /* 设备状态灯 */
-    pw_roundrect(c, (pw_rect){W - 92, 32, 12, 12}, 6, PW_GREEN);
+    /* 设备状态灯：连接绿，离线灰 */
+    pw_roundrect(c, (pw_rect){W - 92, 32, 12, 12}, 6, app->dev->connected ? PW_GREEN : PW_TEXT_DARK);
     draw_text(app, (pw_rect){W-200, 0, 100, HEADER_H}, W - 74, 30, "WALKMAN", 12, PW_TEXT_DIM);
     char cap[64]; pw_format_size(app->dev->used_bytes, cap, sizeof(cap));
     char tot[64]; pw_format_size(app->dev->capacity_bytes, tot, sizeof(tot));
@@ -436,7 +444,7 @@ void pw_ui_render(pw_app *app) {
         g_set_manual = (pw_rect){box.x+28, ry, box.w-56, 34};
         pw_roundrect(c, g_set_manual, 8, PW_PANEL2);
         draw_text(app, g_set_manual, g_set_manual.x+14, g_set_manual.y+9, "打开索尼官方说明书 (service.sony.com.cn)", 12, PW_ACCENT);
-        draw_text(app, box, box.x+28, box.y+box.h-30, "编辑路径后按 Enter 保存；Esc 关闭设置", 11, PW_TEXT_DARK);
+        draw_text(app, box, box.x+28, box.y+box.h-30, "点击输入框键盘输入，或把文件夹拖进窗口设路径；Enter 保存，Esc 关闭", 11, PW_TEXT_DARK);
     }
 
     /* 说明书面板（旧内置数据，保留兼容入口） */
@@ -456,7 +464,6 @@ void pw_ui_render(pw_app *app) {
             draw_centered(app, prev_b, prev_b.x+prev_b.w/2, prev_b.y+8, "上一个", 12, PW_TEXT_DIM);
             draw_centered(app, next_b, next_b.x+next_b.w/2, next_b.y+8, "下一个", 12, PW_TEXT_DIM);
             /* 正文逐行渲染，带滚动 */
-            pw_canvas *c2 = &app->win->canvas;
             int body_x = box.x + 24, body_y0 = box.y + 104;
             const char *body = m->body;
             int line_h = 22;
@@ -479,9 +486,7 @@ void pw_ui_render(pw_app *app) {
                     uint32_t col = heading ? PW_ACCENT
                                   : (isspace((unsigned char)linebuf[0]) ? PW_TEXT_DARK : PW_TEXT);
                     int y = body_y0 + (drawn - app->manual_scroll) * line_h;
-                    if (y < box.y + 104 && y > box.y + 104 - line_h) {}
-                    pw_font_draw(app->font, c2->px, c2->stride, c2->w, c2->h,
-                                 box, body_x, y, linebuf, 12, col);
+                    draw_text(app, box, body_x, y, linebuf, 12, col);
                 }
                 lp = nl ? nl + 1 : lp + strlen(lp);
                 drawn++;
@@ -748,6 +753,10 @@ void pw_ui_on_key(pw_app *app, uint32_t sym, const char *text) {
             else app->search[0] = 0;
             break;
         case 0x003F: app->show_help = !app->show_help; break; /* ? */
+        case 0xFFC8: /* F11 最大化切换 */
+            if (app->win->maximized) xdg_toplevel_unset_maximized(app->win->toplevel);
+            else xdg_toplevel_set_maximized(app->win->toplevel);
+            break;
         case 0xFF09: break; /* Tab */
         default: break;
     }

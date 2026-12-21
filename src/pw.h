@@ -56,7 +56,8 @@ void pw_font_ellipsize(pw_font *f, const char *text, int size, int maxw, char *o
 /* ---------------- 渲染画布 ---------------- */
 typedef struct {
     uint32_t *px;
-    int w, h, stride;
+    int w, h, stride;      /* 物理像素尺寸（= 逻辑 × scale） */
+    int scale;             /* HiDPI 倍率，1 表示普通 */
 } pw_canvas;
 
 void pw_fill(pw_canvas *c, pw_rect r, uint32_t color);
@@ -97,6 +98,7 @@ typedef enum { CAT_ALL=0, CAT_MUSIC, CAT_PODCAST, CAT_RECENT, CAT_FAVORITE, CAT_
 
 typedef struct {
     char *root;                /* 挂载点 */
+    bool connected;            /* 设备当前是否挂载 */
     char model[128];
     char marketing[160];
     char firmware[64];
@@ -165,6 +167,7 @@ typedef struct {
     struct wl_registry *registry;
     struct wl_compositor *compositor;
     struct wl_shm *shm;
+    struct wl_output *output;
     struct wl_seat *seat;
     struct xdg_wm_base *wm_base;
     struct zxdg_decoration_manager_v1 *decor_manager;
@@ -185,8 +188,11 @@ typedef struct {
     struct xkb_keymap *keymap;
     struct xkb_state *xkb_state;
     pw_canvas canvas;
-    int width, height;
+    int width, height;       /* 逻辑尺寸 */
     int scale;
+    int pending_w, pending_h;
+    bool need_resize;
+    bool maximized;
     bool configured;
     bool closed;
     /* 输入状态 */
