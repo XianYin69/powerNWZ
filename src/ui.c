@@ -32,7 +32,7 @@ static int g_nrows = 0;
 static pw_rect g_lyric_prev, g_lyric_next;
 static pw_rect g_sync_toggle, g_sync_now, g_manual_btn, g_settings_btn;
 static pw_rect g_manual_prev, g_manual_next, g_manual_scroll_up, g_manual_scroll_dn;
-static pw_rect g_lib_box, g_set_sync, g_set_vol, g_set_trans, g_set_manual;
+static pw_rect g_lib_box, g_browse_btn, g_set_sync, g_set_vol, g_set_trans, g_set_manual;
 static int g_visible_rows = 0;
 
 static const char *cat_names[CAT_COUNT] = {
@@ -413,13 +413,25 @@ void pw_ui_render(pw_app *app) {
         int ry = box.y + 74;
         draw_text(app, box, box.x+28, ry, "电脑媒体库路径", 13, PW_TEXT_DIM);
         ry += 28;
-        g_lib_box = (pw_rect){box.x+28, ry, box.w-56, 36};
+        g_lib_box = (pw_rect){box.x+28, ry, box.w-56-90, 36};
         pw_roundrect(c, g_lib_box, 8, app->focus_lib_edit ? PW_PANEL3 : PW_PANEL2);
         pw_rect_stroke(c, g_lib_box, app->focus_lib_edit ? PW_ACCENT : PW_LINE, 1);
         char libdisp[600]; snprintf(libdisp, sizeof(libdisp), "%s", app->lib_edit[0] ? app->lib_edit : "（未设置，点击后输入路径）");
-        char libe[560]; pw_font_ellipsize(app->font, libdisp, 12, g_lib_box.w-24, libe, sizeof(libe));
+        /* 按可用宽度截断，留出光标位置 */
+        char libe[560]; pw_font_ellipsize(app->font, libdisp, 12, g_lib_box.w-28, libe, sizeof(libe));
+        int shown_w = 0; pw_font_measure(app->font, libe, 12, &shown_w, NULL);
         draw_text(app, g_lib_box, g_lib_box.x+12, g_lib_box.y+10, libe, 12,
                   app->lib_edit[0] ? PW_TEXT : PW_TEXT_DARK);
+        /* 闪烁文本光标：聚焦且在显示区间末尾时画竖线 */
+        if (app->focus_lib_edit && app->cursor_visible) {
+            int cxx = g_lib_box.x + 12 + shown_w;
+            if (cxx < g_lib_box.x + g_lib_box.w - 4)
+                pw_fill(c, (pw_rect){cxx, g_lib_box.y+8, 2, 20}, PW_ACCENT);
+        }
+        /* 浏览按钮：用文件管理器选目录 */
+        g_browse_btn = (pw_rect){g_lib_box.x + g_lib_box.w + 8, ry, 82, 36};
+        pw_roundrect(c, g_browse_btn, 8, PW_ACCENT2);
+        draw_centered(app, g_browse_btn, g_browse_btn.x+g_browse_btn.w/2, g_browse_btn.y+10, "浏览…", 12, 0xFFFFFFFF);
         ry += 52;
         g_set_sync = (pw_rect){box.x+28, ry, box.w-56, 34};
         pw_roundrect(c, g_set_sync, 8, PW_PANEL2);
@@ -444,7 +456,7 @@ void pw_ui_render(pw_app *app) {
         g_set_manual = (pw_rect){box.x+28, ry, box.w-56, 34};
         pw_roundrect(c, g_set_manual, 8, PW_PANEL2);
         draw_text(app, g_set_manual, g_set_manual.x+14, g_set_manual.y+9, "打开索尼官方说明书 (service.sony.com.cn)", 12, PW_ACCENT);
-        draw_text(app, box, box.x+28, box.y+box.h-30, "点击输入框键盘输入，或把文件夹拖进窗口设路径；Enter 保存，Esc 关闭", 11, PW_TEXT_DARK);
+        draw_text(app, box, box.x+28, box.y+box.h-30, "点输入框键盘输入 / 点浏览选目录 / 拖文件夹进窗口；Enter 保存，Esc 关闭", 11, PW_TEXT_DARK);
     }
 
     /* 说明书面板（旧内置数据，保留兼容入口） */
@@ -526,7 +538,30 @@ void pw_ui_on_click(pw_app *app, int x, int y) {
     if (app->show_help) { app->show_help = false; return; }
     /* 设置面板拦截 */
     if (app->show_settings) {
-        if (rect_contains(g_lib_box, x, y)) { app->focus_lib_edit = true; return; }
+        if (rect_contains(g_lib_box, x, y)) { app->focus_lib_edit = true; app->cursor_visible = true; app->cursor_toggle = 0; return; }
+        if (rect_contains(g_browse_btn, x, y)) {
+            app->focus_lib_edit = false;
+            /* 用 KDE 原生目录选择对话框选媒体库路径 */
+            const char *start = app->lib_edit[0] ? app->lib_edit : "/home";
+            char cmd[1200];
+            snprintf(cmd, sizeof(cmd),
+                     "kdialog --getexistingdirectory '%s' 2>/dev/null", start);
+            FILE *pf = popen(cmd, "r");
+            if (pf) {
+                char buf[1024] = {0};
+                if (fgets(buf, sizeof(buf), pf)) {
+                    buf[strcspn(buf, "\r\n")] = 0;
+                    if (buf[0]) {
+                        snprintf(app->lib_edit, sizeof(app->lib_edit), "%s", buf);
+                        pw_sync_set_library(app->lib_edit);
+                        snprintf(app->notice, sizeof(app->notice), "媒体库已设为 %.120s", app->lib_edit);
+                        app->notice_until = (int)time(NULL) + 6;
+                    }
+                }
+                pclose(pf);
+            }
+            return;
+        }
         if (rect_contains(g_set_sync, x, y)) { pw_sync_set_enabled(!pw_sync_enabled()); return; }
         if (rect_contains(g_set_vol, x, y)) {
             int v = (x - g_set_vol.x) * 100 / g_set_vol.w;

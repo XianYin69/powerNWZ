@@ -180,6 +180,14 @@ int main(int argc, char **argv) {
             }
         }
 
+        /* 输入框光标每 500ms 闪烁 */
+        if (app->focus_lib_edit && t - app->cursor_toggle > 500) {
+            app->cursor_toggle = t;
+            app->cursor_visible = !app->cursor_visible;
+        } else if (!app->focus_lib_edit && app->cursor_visible) {
+            app->cursor_visible = false;
+        }
+
         pw_audio_tick(app->audio, dt);
         sync_lyrics(app);
 

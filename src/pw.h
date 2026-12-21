@@ -239,6 +239,8 @@ typedef struct {
     bool show_settings;      /* 设置面板 */
     char lib_edit[512];      /* 设置面板媒体库路径编辑缓冲 */
     bool focus_lib_edit;
+    bool cursor_visible;     /* 输入框光标闪烁状态 */
+    int64_t cursor_toggle;   /* 上次翻转时间(ms) */
     bool auto_transcode;
     bool show_manual;        /* 说明书面板 */
     int  manual_total;
