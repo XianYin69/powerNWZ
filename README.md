@@ -115,6 +115,7 @@ GitHub Actions 在每次发布（`v*` tag 推送到远端）时并行构建并�
 | Debian/Ubuntu | `ubuntu:22.04` 容器 | `powernwz_<版本>_amd64.deb` |
 | Fedora/RHEL | `fedora:41` 容器 | `powernwz-<版本>-1.fc41.x86_64.rpm` |
 | Arch Linux | `archlinux:latest` 容器 | `powernwz-<版本>-1-x86_64.pkg.tar.zst` |
+| AppImage | Ubuntu 22.04 + linuxdeploy | `powernwz-<版本>-x86_64.AppImage` |
 
 本地也能打：
 

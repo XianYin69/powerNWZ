@@ -123,8 +123,52 @@ jobs:
           path: ${{ env.ASSET }}
           if-no-files-found: error
 
+  appimage:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config libwayland-bin \
+            libwayland-dev libxkbcommon-dev libfreetype6-dev libfontconfig1-dev python3
+
+      - name: Build
+        run: |
+          make -j"$(nproc)"
+          ./powernwz --list-models
+
+      - name: Build AppImage
+        run: |
+          VER="$(echo "$PKGVER" | sed 's/^v//')"
+          mkdir -p AppDir/usr/bin
+          cp powernwz AppDir/usr/bin/powernwz
+          # linuxdeploy 要求标准 hicolor 目录布局与 256x256 尺寸名
+          for s in 16 24 32 48 64 128 256 512; do
+            mkdir -p "AppDir/usr/share/icons/hicolor/${s}x${s}/apps"
+            cp "assets/app-icon/${s}.png" "AppDir/usr/share/icons/hicolor/${s}x${s}/apps/powernwz.png"
+          done
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage
+          # --appimage-extract-and-run：runner 无 FUSE
+          ./linuxdeploy-x86_64.AppImage --appimage-extract-and-run \
+            --appdir AppDir \
+            -e AppDir/usr/bin/powernwz \
+            -d assets/powernwz.desktop \
+            --output appimage
+          mv powernwz-x86_64.AppImage "powernwz-${VER}-x86_64.AppImage"
+          ls -lh powernwz-*.AppImage
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage
+          path: powernwz-*.AppImage
+          if-no-files-found: error
+
   release:
-    needs: [tarball, packages]
+    needs: [tarball, packages, appimage]
     runs-on: ubuntu-22.04
     if: startsWith(github.ref, 'refs/tags/v')
     steps:
