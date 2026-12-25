@@ -106,7 +106,23 @@ python3 tools/gen_app_icons.py  # 应用图标：各尺寸 -> assets/app-icon/ �
 
 ## 发布
 
-GitHub Actions 在每次发布（`v*` tag 推送到远端）时自动构建并把编译好的 `powernwz` 二进制作为发布附件上传，见 `.github/workflows/release.yml`。
+GitHub Actions 在每次发布（`v*` tag 推送到远端）时并行构建并上传以下安装包，见 `.github/workflows/release.yml`：
+
+| 包 | 构建环境 | 文件 |
+|---|---|---|
+| 静态二进制包 | Ubuntu 22.04 | `powernwz-<版本>-linux-x86_64.tar.gz` |
+| 源码包 | Ubuntu 22.04 | `powernwz-<版本>.tar.gz` |
+| Debian/Ubuntu | `ubuntu:22.04` 容器 | `powernwz_<版本>_amd64.deb` |
+| Fedora/RHEL | `fedora:41` 容器 | `powernwz-<版本>-1.fc41.x86_64.rpm` |
+| Arch Linux | `archlinux:latest` 容器 | `powernwz-<版本>-1-x86_64.pkg.tar.zst` |
+
+本地也能打：
+
+```sh
+make deb VERSION=0.1.0            # 需要 dpkg-deb
+make rpm-src VERSION=0.1.0        # 生成 dist/rpmbuild/，再跑 rpmbuild -bb
+make source-tarball VERSION=0.1.0 # 恒为 powernwz-<版本>/ 目录，供 RPM/PKGBUILD 使用
+```
 
 ## 快捷键
 

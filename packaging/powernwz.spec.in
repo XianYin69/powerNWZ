@@ -1,0 +1,51 @@
+%global debug_package %{nil}
+
+Name:           powernwz
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        Native Wayland media manager for Sony NWZ/WALKMAN players
+
+License:        MIT
+URL:            https://github.com/XianYin69/powerNWZ
+Source0:        %{name}-%{version}.tar.gz
+
+BuildRequires:  gcc
+BuildRequires:  make
+BuildRequires:  pkgconfig(wayland-client)
+BuildRequires:  pkgconfig(wayland-cursor)
+BuildRequires:  pkgconfig(xkbcommon)
+BuildRequires:  pkgconfig(freetype2)
+BuildRequires:  pkgconfig(fontconfig)
+
+# 共享库依赖由 rpm 的 autoreq 自动生成，这里只声明运行时调用的外部命令
+Requires:       (ffmpeg-free or ffmpeg)
+Recommends:     (pulseaudio-utils or pipewire-utils)
+
+%description
+Native Wayland (C + libwayland-client) media manager for USB-mounted Sony
+NWZ/WALKMAN players. Media library browsing and search, playback, SensMe-style
+auto channels, drag-and-drop import/export, on-the-fly transcoding, two-way
+incremental sync, per-model capability database and a built-in music studio.
+
+This is an independent project, not affiliated with or endorsed by Sony
+Corporation. WALKMAN and SensMe are trademarks of Sony.
+
+%prep
+%setup -q
+
+%build
+make %{?_smp_mflags}
+
+%install
+make install DESTDIR=%{buildroot} PREFIX=/usr
+
+%files
+%{_bindir}/powernwz
+%{_datadir}/applications/powernwz.desktop
+%{_datadir}/icons/hicolor/*/apps/powernwz.png
+%license LICENSE
+%doc README.md
+
+%changelog
+* Thu Dec 25 2025 XianYin69 <XianYin69@users.noreply.github.com> - @VERSION@-1
+- Initial package

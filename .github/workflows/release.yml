@@ -8,8 +8,12 @@ on:
 permissions:
   contents: write
 
+env:
+  # tarball 用固定版本号目录名；tag 触发时去掉前缀 v
+  PKGVER: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.0.0' }}
+
 jobs:
-  build:
+  tarball:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -21,20 +25,118 @@ jobs:
             build-essential pkg-config libwayland-bin \
             libwayland-dev libxkbcommon-dev libfreetype6-dev libfontconfig1-dev python3
 
+      - name: Build and package
+        run: |
+          VER="$(echo "$PKGVER" | sed 's/^v//')"
+          make -j"$(nproc)"
+          ./powernwz --list-models
+          make dist VERSION="$VER"
+          make source-tarball VERSION="$VER"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tarball
+          path: |
+            dist/powernwz-*-linux-*.tar.gz
+            dist/powernwz-*.tar.gz
+          if-no-files-found: error
+
+  packages:
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pkg: deb
+            container: ubuntu:22.04
+          - pkg: rpm
+            container: fedora:41
+          - pkg: arch
+            container: archlinux:latest
+    container: ${{ matrix.container }}
+    steps:
+      - name: Install dependencies (Debian/Ubuntu)
+        if: matrix.pkg == 'deb'
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            build-essential pkg-config libwayland-bin \
+            libwayland-dev libxkbcommon-dev libfreetype6-dev libfontconfig1-dev \
+            python3 git ca-certificates
+
+      - name: Install dependencies (Fedora)
+        if: matrix.pkg == 'rpm'
+        run: |
+          dnf -y install \
+            gcc make pkgconf-pkg-config wayland-devel \
+            libxkbcommon-devel freetype-devel fontconfig-devel \
+            rpm-build python3 git tar gzip
+
+      - name: Install dependencies (Arch)
+        if: matrix.pkg == 'arch'
+        run: |
+          pacman -Sy --noconfirm --needed \
+            base-devel pkgconf wayland libxkbcommon freetype2 fontconfig \
+            ffmpeg python fakeroot git
+
+      - uses: actions/checkout@v4
+
       - name: Build
-        run: make -j$(nproc)
+        run: |
+          make -j"$(nproc)"
+          ./powernwz --list-models
 
-      - name: Test binary
-        run: ./powernwz --list-models
+      - name: Package .deb (Debian/Ubuntu)
+        if: matrix.pkg == 'deb'
+        run: |
+          VER="$(echo "$PKGVER" | sed 's/^v//')"
+          make deb VERSION="$VER"
+          echo "ASSET=$(ls dist/powernwz_*.deb | head -1)" >> "$GITHUB_ENV"
 
-      - name: Package
-        run: make dist VERSION=${GITHUB_REF_NAME#v}
+      - name: Package .rpm (Fedora)
+        if: matrix.pkg == 'rpm'
+        run: |
+          VER="$(echo "$PKGVER" | sed 's/^v//')"
+          make rpm-src VERSION="$VER"
+          rpmbuild --define "_topdir $(pwd)/dist/rpmbuild" -bb \
+                   dist/rpmbuild/SPECS/powernwz.spec
+          cp dist/rpmbuild/RPMS/*/powernwz-*.rpm dist/
+          echo "ASSET=$(ls dist/*.rpm | head -1)" >> "$GITHUB_ENV"
 
-      - name: Upload release assets
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Package .pkg.tar.zst (Arch Linux)
+        if: matrix.pkg == 'arch'
+        run: |
+          VER="$(echo "$PKGVER" | sed 's/^v//')"
+          make source-tarball VERSION="$VER"
+          cp packaging/PKGBUILD dist/PKGBUILD
+          sed -i "s/^pkgver=.*/pkgver=$VER/" dist/PKGBUILD
+          # makepkg 拒绝 root 运行，交给普通用户
+          useradd -m builder
+          chown -R builder:builder dist
+          su builder -c "cd dist && makepkg --noconfirm -p PKGBUILD"
+          echo "ASSET=$(ls dist/*.pkg.tar.zst | head -1)" >> "$GITHUB_ENV"
+
+      - name: Upload ${{ matrix.pkg }} artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.pkg }}
+          path: ${{ env.ASSET }}
+          if-no-files-found: error
+
+  release:
+    needs: [tarball, packages]
+    runs-on: ubuntu-22.04
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/powernwz-*-linux-x86_64.tar.gz
+          files: artifacts/*
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

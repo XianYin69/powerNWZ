@@ -1,0 +1,23 @@
+# Maintainer: XianYin69 <XianYin69@users.noreply.github.com>
+pkgname=powernwz
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Native Wayland media manager for Sony NWZ/WALKMAN players'
+arch=('x86_64')
+url='https://github.com/XianYin69/powerNWZ'
+license=('MIT')
+depends=('wayland' 'libxkbcommon' 'freetype2' 'fontconfig' 'ffmpeg')
+makedepends=('pkgconf' 'wayland-protocols' 'base-devel')
+source=("${pkgname}-${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "${srcdir}/${pkgname}-${pkgver}"
+  make
+}
+
+package() {
+  cd "${srcdir}/${pkgname}-${pkgver}"
+  make install DESTDIR="${pkgdir}" PREFIX=/usr
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

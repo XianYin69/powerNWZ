@@ -11,6 +11,11 @@ OBJS = $(SRCS:.c=.o) $(PROTO_C:.c=.o)
 
 all: powernwz
 
+# 安装前缀与打包用的版本/架构
+PREFIX      ?= /usr/local
+DESTDIR     ?=
+APP_ID      = powernwz
+
 # 协议文件若不存在则从随仓库的 xdg-shell.xml 生成
 proto/xdg-shell-client-protocol.h proto/xdg-shell-protocol.c: proto/xdg-shell.xml
 	wayland-scanner client-header $< proto/xdg-shell-client-protocol.h
@@ -37,20 +42,87 @@ GENERATED_DEPS = src/logo_data.h src/models_data.h
 clean:
 	rm -f $(OBJS) powernwz
 
+# 安装：二进制 + desktop 文件 + hicolor 图标（DESTDIR 供打包用）
+install: powernwz
+	install -Dm755 powernwz $(DESTDIR)$(PREFIX)/bin/powernwz
+	install -Dm644 assets/powernwz.desktop $(DESTDIR)$(PREFIX)/share/applications/powernwz.desktop
+	for s in 16 24 32 48 64 128 256 512; do \
+	    install -Dm644 assets/app-icon/$$s.png \
+	        $(DESTDIR)$(PREFIX)/share/icons/hicolor/$${s}x$${s}/apps/powernwz.png; \
+	done
+
+uninstall:
+	rm -f $(DESTDIR)$(PREFIX)/bin/powernwz
+	rm -f $(DESTDIR)$(PREFIX)/share/applications/powernwz.desktop
+	for s in 16 24 32 48 64 128 256 512; do \
+	    rm -f $(DESTDIR)$(PREFIX)/share/icons/hicolor/$${s}x$${s}/apps/powernwz.png; \
+	done
+
 # 发布包：把二进制 + 桌面文件 + 图标 + 说明打成 tar.gz（供 GitHub Actions 上传）
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+ARCH    ?= $(shell uname -m)
 DIST_DIR = dist/powernwz-$(VERSION)
 
+# 源码包：与 GitHub tag 名字无关，目录名恒为 powernwz-<version>，便于 RPM spec %setup 与 PKGBUILD
+source-tarball:
+	rm -rf $(DIST_DIR)
+	mkdir -p $(DIST_DIR)
+	cp -a Makefile README.md LICENSE assets data proto src third_party tools $(DIST_DIR)/
+	find $(DIST_DIR) -name '*.o' -delete
+	rm -f $(DIST_DIR)/powernwz
+	tar -czf dist/powernwz-$(VERSION).tar.gz -C dist powernwz-$(VERSION)
+
 dist: powernwz
-	rm -rf dist
+	rm -rf $(DIST_DIR)
 	mkdir -p $(DIST_DIR)/icons
 	cp powernwz $(DIST_DIR)/
 	cp assets/powernwz.desktop $(DIST_DIR)/
 	cp assets/app-icon/*.png $(DIST_DIR)/icons/
 	cp README.md LICENSE $(DIST_DIR)/
-	tar -czf dist/powernwz-$(VERSION)-linux-x86_64.tar.gz -C dist powernwz-$(VERSION)
+	tar -czf dist/powernwz-$(VERSION)-linux-$(ARCH).tar.gz -C dist powernwz-$(VERSION)
+
+# Debian/Ubuntu .deb（用 dpkg-deb，无需 debhelper）
+DEB_ARCH ?= $(shell dpkg --print-architecture 2>/dev/null || echo amd64)
+DEB_ROOT  = dist/deb
+deb: powernwz
+	rm -rf $(DEB_ROOT)
+	$(MAKE) install DESTDIR=$(DEB_ROOT) PREFIX=/usr
+	install -d $(DEB_ROOT)/DEBIAN
+	printf '%s\n' \
+	  'Package: powernwz' \
+	  'Version: $(VERSION)' \
+	  'Section: sound' \
+	  'Priority: optional' \
+	  'Architecture: $(DEB_ARCH)' \
+	  'Maintainer: XianYin69 <XianYin69@users.noreply.github.com>' \
+	  'Depends: libc6, libwayland-client0, libwayland-cursor0, libxkbcommon0, libfreetype6, libfontconfig1, ffmpeg' \
+	  'Recommends: pulseaudio-utils | pipewire-bin' \
+	  'Homepage: https://github.com/XianYin69/powerNWZ' \
+	  'Description: Native Wayland media manager for Sony NWZ/WALKMAN players' \
+	  ' Media library, playback, SensMe-style channels, drag-and-drop import,' \
+	  ' transcoding, two-way sync and a built-in music studio for USB-mounted' \
+	  ' Sony NWZ/WALKMAN players.' \
+	  > $(DEB_ROOT)/DEBIAN/control
+	install -Dm644 LICENSE $(DEB_ROOT)/usr/share/doc/powernwz/copyright
+	dpkg-deb --root-owner-group --build $(DEB_ROOT) \
+	  dist/powernwz_$(VERSION)_$(DEB_ARCH).deb
+
+# rpm 源：把源码包与 spec 放进 rpmbuild 树，由 rpmbuild 完整执行 %build/%install
+RPM_TOPDIR = dist/rpmbuild
+rpm-src: source-tarball
+	rm -rf $(RPM_TOPDIR)
+	install -d $(RPM_TOPDIR)/BUILD $(RPM_TOPDIR)/BUILDROOT $(RPM_TOPDIR)/RPMS \
+	           $(RPM_TOPDIR)/SOURCES $(RPM_TOPDIR)/SPECS $(RPM_TOPDIR)/SRPMS
+	cp dist/powernwz-$(VERSION).tar.gz $(RPM_TOPDIR)/SOURCES/
+	sed -e 's|@VERSION@|$(VERSION)|g' packaging/powernwz.spec.in \
+	    > $(RPM_TOPDIR)/SPECS/powernwz.spec
+
+# 只演示安装树（不产出包），供无 rpmbuild 的环境检查文件布局
+rpm-tree: powernwz
+	rm -rf dist/rpmbuild/BUILDROOT
+	$(MAKE) install DESTDIR=$(RPM_TOPDIR)/BUILDROOT PREFIX=/usr
 
 run: powernwz
 	./powernwz
 
-.PHONY: all clean run dist
+.PHONY: all clean run dist install uninstall deb rpm-src rpm-tree source-tarball
