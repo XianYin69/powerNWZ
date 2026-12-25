@@ -141,25 +141,31 @@ jobs:
           ./powernwz --list-models
 
       - name: Build AppImage
+        env:
+          # runner 无 FUSE，让 AppImage 运行时走解包执行
+          APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
+          set -euo pipefail
           VER="$(echo "$PKGVER" | sed 's/^v//')"
           mkdir -p AppDir/usr/bin
           cp powernwz AppDir/usr/bin/powernwz
-          # linuxdeploy 要求标准 hicolor 目录布局与 256x256 尺寸名
           for s in 16 24 32 48 64 128 256 512; do
             mkdir -p "AppDir/usr/share/icons/hicolor/${s}x${s}/apps"
             cp "assets/app-icon/${s}.png" "AppDir/usr/share/icons/hicolor/${s}x${s}/apps/powernwz.png"
           done
-          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
-          chmod +x linuxdeploy-x86_64.AppImage
-          # --appimage-extract-and-run：runner 无 FUSE
-          ./linuxdeploy-x86_64.AppImage --appimage-extract-and-run \
+          wget -q -O linuxdeploy.AppImage \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          chmod +x linuxdeploy.AppImage
+          ./linuxdeploy.AppImage --appimage-extract-and-run \
             --appdir AppDir \
             -e AppDir/usr/bin/powernwz \
             -d assets/powernwz.desktop \
-            --output appimage
-          mv powernwz-x86_64.AppImage "powernwz-${VER}-x86_64.AppImage"
-          ls -lh powernwz-*.AppImage
+            --output appimage 2>&1 | tee linuxdeploy.log
+          # linuxdeploy 输出名取自 desktop 的 Name（powerNWZ），不固定，按实际产物改名
+          SRC="$(ls -1 ./*.AppImage | grep -v '/linuxdeploy' | head -1)"
+          echo "produced: $SRC"
+          mv "$SRC" "powernwz-${VER}-x86_64.AppImage"
+          ls -lh "powernwz-${VER}-x86_64.AppImage"
 
       - uses: actions/upload-artifact@v4
         with:
