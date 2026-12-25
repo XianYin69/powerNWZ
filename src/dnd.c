@@ -1,5 +1,6 @@
 #include "dnd.h"
 #include "transcode.h"
+#include "modeldb.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -165,6 +166,7 @@ static bool is_lyric_ext(const char *name) {
 }
 
 char *pw_import_path(const char *root, const char *source, bool auto_transcode,
+                     const pw_model_caps *caps,
                      char *err, size_t errsz) {
     set_err(err, errsz, "");
     if (!root || !source) { set_err(err, errsz, "参数为空"); return NULL; }
@@ -218,14 +220,14 @@ char *pw_import_path(const char *root, const char *source, bool auto_transcode,
 
     if (file_exists(dest)) return xstrdup(dest);
 
-    /* 格式不兼容且开启自动转码时才转码 */
+    /* 格式不兼容且开启自动转码时才转码（兼容范围按型号能力库判定） */
     if (auto_transcode && (is_audio_ext(name) || is_video_ext(name)) &&
-        !pw_media_is_compatible(source, kind)) {
+        !pw_media_is_compatible_caps(caps, source, kind)) {
         char tdir[2560];
         snprintf(tdir, sizeof(tdir), "%s", dest_dir);
         ensure_dir(tdir);
         char converted[3072];
-        const char *ext = pw_transcode_target_ext(kind);
+        const char *ext = pw_transcode_target_ext_caps(caps, kind);
         char stem[2600];
         strip_ext(dest, stem, sizeof(stem));
         snprintf(converted, sizeof(converted), "%s.%s", stem, ext);
@@ -240,11 +242,11 @@ char *pw_import_path(const char *root, const char *source, bool auto_transcode,
 }
 
 pw_import_result pw_import_many(const char *root, const char *const *paths, int n,
-                                bool auto_transcode) {
+                                bool auto_transcode, const pw_model_caps *caps) {
     pw_import_result r = {0};
     for (int i = 0; i < n; i++) {
         char err[256] = {0};
-        char *dst = pw_import_path(root, paths[i], auto_transcode, err, sizeof(err));
+        char *dst = pw_import_path(root, paths[i], auto_transcode, caps, err, sizeof(err));
         if (dst) { r.ok++; free(dst); }
         else { r.failed++; snprintf(r.last_err, sizeof(r.last_err), "%s", err); }
     }

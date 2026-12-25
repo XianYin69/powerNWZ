@@ -1,3 +1,5 @@
 *.o
-powerwalkman
+powernwz
+dist/
+.pdsh/
 .pdsh/local/

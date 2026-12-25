@@ -65,20 +65,87 @@ void pw_roundrect(pw_canvas *c, pw_rect r, int radius, uint32_t color) {
 void pw_roundrect_alpha(pw_canvas *c, pw_rect r, int radius, uint32_t color, uint32_t alpha) {
     int s = S(c);
     int x0 = r.x * s, y0 = r.y * s, w = r.w * s, h = r.h * s, rad = radius * s;
+    if (w <= 0 || h <= 0) return;
     if (rad > w / 2) rad = w / 2;
     if (rad > h / 2) rad = h / 2;
+    if (rad < 0) rad = 0;
+
+    /* 快速路径：直角 + 不透明，等价于 pw_fill */
+    if (rad == 0 && alpha >= 255) { pw_fill(c, r, color); return; }
+    if (rad == 0) { pw_fill_alpha(c, r, color, alpha); return; }
+
+    /* 同一行内绘制 [a0,a1) 区间，越界自动裁到画布 */
+    #define ROW_SPAN(yy, a0, a1) do { \
+        int _y = (yy); \
+        if (_y >= 0 && _y < c->h) { \
+            int _a0 = (a0) < 0 ? 0 : (a0); \
+            int _a1 = (a1) > c->w ? c->w : (a1); \
+            uint32_t *_row = &c->px[_y * c->stride]; \
+            if (alpha >= 255) { for (int _x = _a0; _x < _a1; _x++) _row[_x] = color; } \
+            else { for (int _x = _a0; _x < _a1; _x++) _row[_x] = pw_blend(_row[_x], color, alpha); } \
+        } \
+    } while (0)
+
+    /* 1) 中间直边区域：整块矩形，无需逐像素判断圆角 */
+    if (y0 + rad < y0 + h - rad) {
+        for (int y = y0 + rad; y < y0 + h - rad; y++)
+            ROW_SPAN(y, x0, x0 + w);
+    }
+
+    /* 2) 上下各 rad 行：每行只算左右两段弧，中间是直边 */
     int rr = rad * rad;
-    for (int y = y0; y < y0 + h; y++) {
-        for (int x = x0; x < x0 + w; x++) {
-            int cx = x < x0 + rad ? x0 + rad : (x >= x0 + w - rad ? x0 + w - rad - 1 : x);
-            int cy = y < y0 + rad ? y0 + rad : (y >= y0 + h - rad ? y0 + h - rad - 1 : y);
-            if (x >= 0 && y >= 0 && x < c->w && y < c->h) {
-                int dx = x - cx, dy = y - cy;
-                if (dx * dx + dy * dy <= rr || rad == 0) {
-                    uint32_t *p = &c->px[y * c->stride + x];
-                    *p = pw_blend(*p, color, alpha);
-                }
+    for (int i = 0; i < rad; i++) {
+        int dy = rad - i;          /* 圆心到该行的纵向距离 */
+        int dx2 = rr - dy * dy;
+        if (dx2 < 0) continue;
+        int dx = 0;
+        while ((dx + 1) * (dx + 1) <= dx2) dx++;   /* 该行的弧内半宽 */
+        int left_end  = x0 + rad - dx;             /* 左侧弧结束位置 */
+        int right_beg = x0 + w - rad + dx;         /* 右侧弧起始位置 */
+        int top_y = y0 + i;
+        int bot_y = y0 + h - 1 - i;
+        /* 顶部行：左弧 + 中段 + 右弧 合并为三段（中段与弧段相邻，可直接连成一段由弧宽界定） */
+        ROW_SPAN(top_y, left_end, right_beg);
+        ROW_SPAN(bot_y, left_end, right_beg);
+    }
+    #undef ROW_SPAN
+}
+
+/* 从源图裁一块 (sx,sy,ss×ss) 等比缩放到 dst（逻辑坐标），并按圆角 6 裁掉四角。
+   用于列表封面缩略图，避免非方图被拉扁。 */
+void pw_blit_rgba_crop(pw_canvas *c, const uint8_t *src, int sw, int sh,
+                       int sx, int sy, int ss, pw_rect dst) {
+    if (!src || sw <= 0 || sh <= 0 || ss <= 0 || dst.w <= 0 || dst.h <= 0) return;
+    if (sx < 0) sx = 0;
+    if (sy < 0) sy = 0;
+    if (sx + ss > sw) ss = sw - sx;
+    if (sy + ss > sh) ss = sh - sy;
+    if (ss <= 0) return;
+    int s = S(c);
+    int dx0 = dst.x * s, dy0 = dst.y * s, dw = dst.w * s, dh = dst.h * s;
+    int rad = 6 * s;
+    int rr = rad * rad;
+    for (int y = 0; y < dh; y++) {
+        int syy = sy + y * ss / dh;
+        if (syy >= sh) syy = sh - 1;
+        for (int x = 0; x < dw; x++) {
+            /* 圆角裁剪 */
+            int cxv = x < rad ? rad : (x >= dw - rad ? dw - rad - 1 : x);
+            int cyv = y < rad ? rad : (y >= dh - rad ? dh - rad - 1 : y);
+            if (rad > 0) {
+                int ddx = x - cxv, ddy = y - cyv;
+                if (ddx * ddx + ddy * ddy > rr) continue;
             }
+            int sxx = sx + x * ss / dw;
+            if (sxx >= sw) sxx = sw - 1;
+            const uint8_t *p = src + (syy * sw + sxx) * 4;
+            uint8_t a = p[3];
+            if (a == 0) continue;
+            int px = dx0 + x, py = dy0 + y;
+            if (px < 0 || py < 0 || px >= c->w || py >= c->h) continue;
+            uint32_t col = 0xFF000000u | ((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8) | p[2];
+            uint32_t *d = &c->px[py * c->stride + px];
+            *d = pw_blend(*d, col, a);
         }
     }
 }

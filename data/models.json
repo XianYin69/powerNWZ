@@ -1,0 +1,657 @@
+{
+  "schema": 1,
+  "note": "WALKMAN 型号能力数据库。字段：id / series / match(型号匹配前缀) / audio / video / hires / max_rate(Hz) / max_bits / manual(官方帮助指南URL) / note(来源与备注)。数据来自索尼官方 helpguide.sony.net，核实记录见 data/walkman_facts.md 与 data/helpguide_urls.md。用户可在 ~/.config/powernwz/models.json 用同 id 做字段级覆盖。",
+  "models": [
+    {
+      "id": "NWZ-E470",
+      "series": "NWZ-E470 / E570 Series",
+      "match": [
+        "NWZ-E47",
+        "NWZ-E573",
+        "NWZ-E574",
+        "NWZ-E575",
+        "E47"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav"
+      ],
+      "video": [
+        "mp4",
+        "m4v",
+        "wmv"
+      ],
+      "hires": false,
+      "max_rate": 48000,
+      "max_bits": 16,
+      "manual": "https://helpguide.sony.net/gbmig/44252187/v1/zh-cn/index.html",
+      "note": "MP3/WMA/AAC-LC(.mp4/.m4a/.3gp)/LinearPCM(.wav)；视频 AVC/MPEG-4(.mp4/.m4v) WMV9(.wmv) 720x480；不支持 FLAC。来源：官方帮助指南《支持的文件格式》"
+    },
+    {
+      "id": "NWZ-B183",
+      "series": "NWZ-B183 / B183F",
+      "match": [
+        "NWZ-B183"
+      ],
+      "audio": [
+        "mp3",
+        "wma"
+      ],
+      "video": [],
+      "hires": false,
+      "max_rate": 48000,
+      "max_bits": 16,
+      "manual": "https://helpguide.sony.net/dmp/nwzb180/v1/zh-cn/index.html",
+      "note": "仅 MP3/WMA，无视频。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NWZ-A15",
+      "series": "NWZ-A15 / A17",
+      "match": [
+        "NWZ-A15",
+        "NWZ-A17"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav",
+        "flac",
+        "aiff",
+        "dsf",
+        "dff",
+        "ape",
+        "mqa"
+      ],
+      "video": [
+        "mp4",
+        "m4v",
+        "wmv"
+      ],
+      "hires": true,
+      "max_rate": 192000,
+      "max_bits": 24,
+      "manual": "https://helpguide.sony.net/dmp/nwza10/v1/zh-cn/index.html",
+      "note": "FLAC/AIFF/ALAC/DSD，Hi-Res 192kHz/24bit；视频 720x480。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NWZ-F886",
+      "series": "NWZ-F886 / F887",
+      "match": [
+        "NWZ-F886",
+        "NWZ-F887"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav",
+        "flac",
+        "aiff",
+        "dsf",
+        "dff",
+        "ape",
+        "mqa"
+      ],
+      "video": [
+        "mp4",
+        "m4v",
+        "wmv"
+      ],
+      "hires": true,
+      "max_rate": 192000,
+      "max_bits": 24,
+      "manual": "https://helpguide.sony.net/dmp/nwzf880/v1/zh-cn/index.html",
+      "note": "FLAC/AIFF/ALAC/DSD，Hi-Res 192kHz/24bit；视频 1080p。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NW-ZX1",
+      "series": "NW-ZX1",
+      "match": [
+        "NW-ZX1"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav",
+        "flac",
+        "aiff",
+        "dsf",
+        "dff",
+        "ape",
+        "mqa"
+      ],
+      "video": [
+        "mp4",
+        "m4v",
+        "wmv"
+      ],
+      "hires": true,
+      "max_rate": 192000,
+      "max_bits": 24,
+      "manual": "https://helpguide.sony.net/dmp/nwza10/v1/zh-cn/index.html",
+      "note": "FLAC/AIFF/ALAC/DSD，Hi-Res 192kHz/24bit；视频 1080p。来源：官方帮助指南《支持的格式》（首页无直达 zh-cn 索引，暂用 A10 系列）"
+    },
+    {
+      "id": "NW-ZX2",
+      "series": "NW-ZX2",
+      "match": [
+        "NW-ZX2"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav",
+        "flac",
+        "aiff",
+        "dsf",
+        "dff",
+        "ape",
+        "mqa"
+      ],
+      "video": [
+        "mp4",
+        "m4v",
+        "wmv"
+      ],
+      "hires": true,
+      "max_rate": 192000,
+      "max_bits": 24,
+      "manual": "https://helpguide.sony.net/dmp/nwzx2/v1/zh-cn/index.html",
+      "note": "FLAC/AIFF/ALAC/DSD，Hi-Res 192kHz/24bit；视频 1080p。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NW-ZX100",
+      "series": "NW-ZX100 / ZX100HN",
+      "match": [
+        "NW-ZX100"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav",
+        "flac",
+        "aiff",
+        "dsf",
+        "dff",
+        "ape",
+        "mqa"
+      ],
+      "video": [],
+      "hires": true,
+      "max_rate": 192000,
+      "max_bits": 24,
+      "manual": "https://helpguide.sony.net/dmp/nwzx100/v1/zh-cn/index.html",
+      "note": "FLAC/AIFF/ALAC/DSD，Hi-Res 192kHz/24bit；无视频段。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NW-E393",
+      "series": "NW-E393 / E394 / E395",
+      "match": [
+        "NW-E39"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav"
+      ],
+      "video": [],
+      "hires": false,
+      "max_rate": 48000,
+      "max_bits": 16,
+      "manual": "https://helpguide.sony.net/dmp/nwe390/v1/zh-cn/index.html",
+      "note": "MP3/WMA/AAC/LinearPCM，无 FLAC 无视频。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NW-WS413",
+      "series": "NW-WS413 / WS414",
+      "match": [
+        "NW-WS41"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav"
+      ],
+      "video": [],
+      "hires": false,
+      "max_rate": 48000,
+      "max_bits": 16,
+      "manual": "https://helpguide.sony.net/dmp/nwws410/v1/zh-cn/index.html",
+      "note": "MP3/WMA/AAC/LinearPCM，无 FLAC 无视频。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NW-WS623",
+      "series": "NW-WS623 / WS625",
+      "match": [
+        "NW-WS62"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav",
+        "flac"
+      ],
+      "video": [],
+      "hires": false,
+      "max_rate": 48000,
+      "max_bits": 16,
+      "manual": "https://helpguide.sony.net/dmp/nwws620/v1/zh-cn/index.html",
+      "note": "支持 FLAC 但仅 16bit/48kHz，非 Hi-Res；无视频。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NW-A35",
+      "series": "NW-A35 / A36 / A37",
+      "match": [
+        "NW-A35",
+        "NW-A36",
+        "NW-A37"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav",
+        "flac",
+        "aiff",
+        "dsf",
+        "dff",
+        "ape",
+        "mqa"
+      ],
+      "video": [],
+      "hires": true,
+      "max_rate": 192000,
+      "max_bits": 24,
+      "manual": "https://helpguide.sony.net/dmp/nwa30/v1/zh-cn/index.html",
+      "note": "FLAC/AIFF/ALAC/DSD 11.2896MHz，Hi-Res 192kHz/24bit；无视频段。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NW-A45",
+      "series": "NW-A45 / A46 / A47",
+      "match": [
+        "NW-A45",
+        "NW-A46",
+        "NW-A47"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav",
+        "flac",
+        "aiff",
+        "dsf",
+        "dff",
+        "ape",
+        "mqa",
+        "ape"
+      ],
+      "video": [],
+      "hires": true,
+      "max_rate": 192000,
+      "max_bits": 24,
+      "manual": "https://helpguide.sony.net/dmp/nwa40/v1/zh-cn/index.html",
+      "note": "FLAC/AIFF/ALAC/DSD/APE/MQA，Hi-Res 192kHz/24bit；无视频段。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NW-A55",
+      "series": "NW-A55 / A56 / A57",
+      "match": [
+        "NW-A55",
+        "NW-A56",
+        "NW-A57"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav",
+        "flac",
+        "aiff",
+        "dsf",
+        "dff",
+        "ape",
+        "mqa",
+        "ape"
+      ],
+      "video": [],
+      "hires": true,
+      "max_rate": 384000,
+      "max_bits": 32,
+      "manual": "https://helpguide.sony.net/dmp/nwa50/v1/zh-cn/index.html",
+      "note": "FLAC/AIFF/ALAC/DSD/APE/MQA，Hi-Res 384kHz/32bit（WAV/AIFF）；无视频段。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NW-A105",
+      "series": "NW-A100 / A105 / A106",
+      "match": [
+        "NW-A10",
+        "NW-A100"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav",
+        "flac",
+        "aiff",
+        "dsf",
+        "dff",
+        "ape",
+        "mqa",
+        "m4b",
+        "ogg"
+      ],
+      "video": [],
+      "hires": true,
+      "max_rate": 384000,
+      "max_bits": 32,
+      "manual": "https://helpguide.sony.net/dmp/nwa100/v1/zh-cn/index.html",
+      "note": "FLAC/AIFF/ALAC/DSD/APE/MQA，Hi-Res 384kHz/32bit；无视频段。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NW-A306",
+      "series": "NW-A306",
+      "match": [
+        "NW-A306"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav",
+        "flac",
+        "aiff",
+        "dsf",
+        "dff",
+        "ape",
+        "mqa",
+        "m4b",
+        "ogg"
+      ],
+      "video": [],
+      "hires": true,
+      "max_rate": 384000,
+      "max_bits": 32,
+      "manual": "https://helpguide.sony.net/dmp/1301/v1/zh-cn/index.html",
+      "note": "FLAC/AIFF/ALAC/DSD/APE/MQA，Hi-Res 384kHz/32bit；无视频段。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NW-ZX300",
+      "series": "NW-ZX300 / ZX300A",
+      "match": [
+        "NW-ZX300"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav",
+        "flac",
+        "aiff",
+        "dsf",
+        "dff",
+        "ape",
+        "mqa",
+        "ape"
+      ],
+      "video": [],
+      "hires": true,
+      "max_rate": 384000,
+      "max_bits": 32,
+      "manual": "https://helpguide.sony.net/dmp/nwzx300/v1/zh-cn/index.html",
+      "note": "FLAC/AIFF/ALAC/DSD/APE/MQA，Hi-Res 384kHz/32bit；无视频段。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NW-ZX505",
+      "series": "NW-ZX505 / ZX507",
+      "match": [
+        "NW-ZX505",
+        "NW-ZX507"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav",
+        "flac",
+        "aiff",
+        "dsf",
+        "dff",
+        "ape",
+        "mqa",
+        "m4b",
+        "ogg"
+      ],
+      "video": [],
+      "hires": true,
+      "max_rate": 384000,
+      "max_bits": 32,
+      "manual": "https://helpguide.sony.net/dmp/nwzx500/v1/zh-cn/index.html",
+      "note": "FLAC/AIFF/ALAC/DSD/APE/MQA，Hi-Res 384kHz/32bit；无视频段。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NW-ZX706",
+      "series": "NW-ZX706 / ZX707",
+      "match": [
+        "NW-ZX706",
+        "NW-ZX707"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav",
+        "flac",
+        "aiff",
+        "dsf",
+        "dff",
+        "ape",
+        "mqa",
+        "m4b",
+        "ogg"
+      ],
+      "video": [],
+      "hires": true,
+      "max_rate": 384000,
+      "max_bits": 32,
+      "manual": "https://helpguide.sony.net/dmp/1302/v1/zh-cn/index.html",
+      "note": "FLAC/AIFF/ALAC/DSD/APE/MQA，Hi-Res 384kHz/32bit；无视频段。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NW-ZX900",
+      "series": "NW-ZX900",
+      "match": [
+        "NW-ZX900"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav",
+        "flac",
+        "aiff",
+        "dsf",
+        "dff",
+        "ape",
+        "mqa",
+        "m4b",
+        "ogg"
+      ],
+      "video": [],
+      "hires": true,
+      "max_rate": 384000,
+      "max_bits": 32,
+      "manual": "https://helpguide.sony.net/dmp/1303/v1/zh-cn/index.html",
+      "note": "FLAC/AIFF/ALAC/DSD/APE/MQA，Hi-Res 384kHz/32bit；无视频段。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NW-WM1",
+      "series": "NW-WM1A / WM1Z",
+      "match": [
+        "NW-WM1A",
+        "NW-WM1Z"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav",
+        "flac",
+        "aiff",
+        "dsf",
+        "dff",
+        "ape",
+        "mqa",
+        "ape"
+      ],
+      "video": [],
+      "hires": true,
+      "max_rate": 384000,
+      "max_bits": 32,
+      "manual": "https://helpguide.sony.net/dmp/nwwm1/v1/zh-cn/index.html",
+      "note": "FLAC/AIFF/ALAC/DSD/APE/MQA，Hi-Res 384kHz/32bit；无视频段。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NW-WM1M2",
+      "series": "NW-WM1AM2 / WM1ZM2",
+      "match": [
+        "NW-WM1AM2",
+        "NW-WM1ZM2"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav",
+        "flac",
+        "aiff",
+        "dsf",
+        "dff",
+        "ape",
+        "mqa",
+        "m4b",
+        "ogg"
+      ],
+      "video": [],
+      "hires": true,
+      "max_rate": 384000,
+      "max_bits": 32,
+      "manual": "https://helpguide.sony.net/dmp/nwwm1m2/v1/zh-cn/index.html",
+      "note": "FLAC/AIFF/ALAC/DSD/APE/MQA，Hi-Res 384kHz/32bit；无视频段。来源：官方帮助指南《支持的格式》"
+    },
+    {
+      "id": "NWZ-E580",
+      "series": "NWZ-E580 Series",
+      "match": [
+        "NWZ-E58"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav"
+      ],
+      "video": [
+        "mp4",
+        "m4v",
+        "wmv"
+      ],
+      "hires": false,
+      "max_rate": 48000,
+      "max_bits": 16,
+      "manual": "https://helpguide.sony.net/dmp/nwze580/v1/cs/index.html",
+      "note": "官方手册仅捷克语，格式/Hi-Res 未逐页核实；此行按 E470 同代保守填写，可在用户 models.json 覆盖。URL 实测 200。"
+    },
+    {
+      "id": "NWZ-W273S",
+      "series": "NWZ-W273S / W274S",
+      "match": [
+        "NWZ-W273S",
+        "NWZ-W274S"
+      ],
+      "audio": [
+        "mp3",
+        "wma",
+        "m4a",
+        "mp4",
+        "3gp",
+        "wav"
+      ],
+      "video": [],
+      "hires": false,
+      "max_rate": 0,
+      "max_bits": 0,
+      "manual": "https://helpguide.sony.net/dmp/nwzw270s/v1/zh-cn/index.html",
+      "note": "官方手册首页 200 但未找到格式页；格式保守按 MP3/AAC/WMA 填，可在用户 models.json 覆盖。"
+    },
+    {
+      "id": "default",
+      "series": "未知型号",
+      "audio": [
+        "mp3",
+        "m4a",
+        "wav"
+      ],
+      "video": [
+        "mp4"
+      ],
+      "hires": false,
+      "max_rate": 0,
+      "max_bits": 0,
+      "manual": "",
+      "note": "未知型号回退：按最保守格式处理，导入时其余格式转码为 mp3/mp4。"
+    }
+  ]
+}

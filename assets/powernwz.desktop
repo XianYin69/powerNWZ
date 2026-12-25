@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=powerNWZ
+Name[zh_CN]=powerNWZ
+GenericName=WALKMAN 媒体管理器
+Comment=管理 USB 挂载的 Sony WALKMAN：媒体库、SenseMe 频道、拖拽导入、同步
+Exec=powernwz
+Icon=powernwz
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=walkman;sony;nwz;music;player;media;
+StartupWMClass=powernwz

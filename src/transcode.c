@@ -1,4 +1,5 @@
 #include "transcode.h"
+#include "modeldb.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -89,16 +90,41 @@ pw_media_kind pw_media_guess_kind(const char *path) {
     return PW_MEDIA_MUSIC;
 }
 
-bool pw_media_is_compatible(const char *path, pw_media_kind kind) {
+bool pw_media_is_compatible_caps(const pw_model_caps *caps,
+                                 const char *path, pw_media_kind kind) {
     if (!path || !*path) return false;
-    if (kind == PW_MEDIA_VIDEO) return pw_tc_ext_is(path, "mp4");
-    return pw_tc_ext_is(path, "mp3") ||
-           pw_tc_ext_is(path, "m4a") ||
-           pw_tc_ext_is(path, "wav");
+    char ext[32];
+    pw_tc_ext(path, ext, sizeof(ext));
+    if (!ext[0]) return false;
+    if (caps) {
+        return kind == PW_MEDIA_VIDEO ? pw_model_supports_video(caps, ext)
+                                      : pw_model_supports_audio(caps, ext);
+    }
+    /* 无型号时的兜底：老 WALKMAN 都能播 mp3/m4a/wav，视频 mp4 */
+    if (kind == PW_MEDIA_VIDEO) return strcmp(ext, "mp4") == 0;
+    return strcmp(ext, "mp3") == 0 || strcmp(ext, "m4a") == 0 ||
+           strcmp(ext, "wav") == 0;
+}
+
+bool pw_media_is_compatible(const char *path, pw_media_kind kind) {
+    return pw_media_is_compatible_caps(NULL, path, kind);
+}
+
+const char *pw_transcode_target_ext_caps(const pw_model_caps *caps,
+                                         pw_media_kind kind) {
+    if (caps) {
+        if (kind == PW_MEDIA_VIDEO) {
+            if (pw_model_supports_video(caps, "mp4")) return "mp4";
+        } else {
+            if (pw_model_supports_audio(caps, "mp3")) return "mp3";
+            if (pw_model_supports_audio(caps, "m4a")) return "m4a";
+        }
+    }
+    return kind == PW_MEDIA_VIDEO ? "mp4" : "mp3";
 }
 
 const char *pw_transcode_target_ext(pw_media_kind kind) {
-    return kind == PW_MEDIA_VIDEO ? "mp4" : "mp3";
+    return pw_transcode_target_ext_caps(NULL, kind);
 }
 
 static void pw_tc_set_err(char *err, size_t errsz, const char *msg) {

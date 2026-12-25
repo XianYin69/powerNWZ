@@ -9,7 +9,7 @@ extern "C" {
 #endif
 
 /* 可开关的设备<->电脑媒体库增量同步。
- * 配置持久化到 ~/.config/powerwalkman/sync.json（enabled + library 路径）。 */
+ * 配置持久化到 ~/.config/powernwz/sync.json（enabled + library 路径）。 */
 
 /* 同步开关是否已打开（首次调用时从配置加载）。 */
 bool pw_sync_enabled(void);

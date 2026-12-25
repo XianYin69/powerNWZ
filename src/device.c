@@ -150,6 +150,7 @@ static void track_free(pw_track *t) {
     if (!t) return;
     free(t->path); free(t->filename); free(t->title);
     free(t->artist); free(t->album); free(t->genre); free(t->lrc_path);
+    pw_track_cover_free(t);   /* 列表缩略图缓存 */
     free(t);
 }
 
@@ -281,9 +282,50 @@ static void scan_dir_rec(const char *root, const char *sub, pw_strlist *out, int
     closedir(dp);
 }
 
+/* 只扫根目录顶层音频文件（不递归，用于没有 music/ 目录的扁平媒体库） */
+static void scan_root_flat(const char *root, pw_strlist *out) {
+    DIR *dp = opendir(root);
+    if (!dp) return;
+    struct dirent *de;
+    while ((de = readdir(dp)) != NULL) {
+        if (de->d_name[0] == '.') continue;
+        char full[2048];
+        snprintf(full, sizeof(full), "%s/%s", root, de->d_name);
+        struct stat st;
+        if (stat(full, &st) == 0 && S_ISREG(st.st_mode) && has_audio_ext(de->d_name))
+            pw_strlist_add(out, pw_strdup(full));
+    }
+    closedir(dp);
+}
+
 bool pw_device_is_mounted(const char *root) {
     struct stat st;
     return stat(root, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+static pw_device *pw_device_scan_common(pw_device *d, const char *root, bool local);
+
+/* 找到根下名为 name 的子目录（不区分大小写），返回 1 且把实际目录名写进 out。
+   out 为 NULL 或容量为 0 时只返回是否找到。 */
+static int find_subdir_ci(const char *root, const char *name, char *out, size_t outsz) {
+    DIR *dp = opendir(root);
+    if (!dp) return 0;
+    struct dirent *de;
+    int found = 0;
+    char actual[256] = "";
+    while ((de = readdir(dp)) != NULL) {
+        if (de->d_name[0] == '.') continue;
+        if (pw_streq_ci(de->d_name, name)) {
+            snprintf(actual, sizeof(actual), "%s", de->d_name);
+            found = 1;
+            break;
+        }
+    }
+    closedir(dp);
+    if (found && out && outsz) {
+        snprintf(out, outsz, "%s", actual);
+    }
+    return found;
 }
 
 pw_device *pw_device_scan(const char *root) {
@@ -296,31 +338,60 @@ pw_device *pw_device_scan(const char *root) {
         snprintf(d->marketing, sizeof(d->marketing), "插入设备后可管理媒体");
         return d;   /* 空设备，窗口照常打开 */
     }
+    d->local = false;
+    return pw_device_scan_common(d, root, false);
+}
 
-    /* MediaGo.xml */
-    char mgp[1024];
-    snprintf(mgp, sizeof(mgp), "%s/MEDIAGO/MediaGo.xml", root);
-    size_t mglen = 0;
-    char *mg = pw_read_file(mgp, &mglen);
-    if (mg) {
-        xml_extract(mg, "device-id", d->device_id, sizeof(d->device_id));
-        xml_extract(mg, "preferred-name-device-id", d->model, sizeof(d->model));
-        free(mg);
+pw_device *pw_device_scan_library(const char *root) {
+    pw_device *d = calloc(1, sizeof(*d));
+    if (!d) return NULL;
+    d->root = pw_strdup(root);
+    d->connected = pw_device_is_mounted(root);
+    d->local = true;
+    if (!d->connected) {
+        snprintf(d->model, sizeof(d->model), "本机媒体库");
+        snprintf(d->marketing, sizeof(d->marketing), "媒体库路径不存在");
+        return d;
     }
-    /* default-capability.xml */
-    char capp[1024];
-    snprintf(capp, sizeof(capp), "%s/default-capability.xml", root);
-    size_t caplen = 0;
-    char *cap = pw_read_file(capp, &caplen);
-    if (cap) {
-        if (!d->model[0]) xml_extract(cap, "model", d->model, sizeof(d->model));
-        xml_extract(cap, "marketingname", d->marketing, sizeof(d->marketing));
-        xml_extract(cap, "firmwareversion", d->firmware, sizeof(d->firmware));
-        xml_extract(cap, "type", d->storage_type, sizeof(d->storage_type));
-        free(cap);
+    snprintf(d->model, sizeof(d->model), "本机媒体库");
+    return pw_device_scan_common(d, root, true);
+}
+
+/* ---------------- 公共扫描：设备与本机媒体库共用 ----------------
+   设备根：MUSIC/、PODCASTS/；本机媒体库：music/、Podcast/（目录名不区分大小写）。
+   local=true 时不读设备信息文件。 */
+static pw_device *pw_device_scan_common(pw_device *d, const char *root, bool local) {
+    if (!local) {
+        /* MediaGo.xml */
+        char mgp[1024];
+        snprintf(mgp, sizeof(mgp), "%s/MEDIAGO/MediaGo.xml", root);
+        size_t mglen = 0;
+        char *mg = pw_read_file(mgp, &mglen);
+        if (mg) {
+            xml_extract(mg, "device-id", d->device_id, sizeof(d->device_id));
+            xml_extract(mg, "preferred-name-device-id", d->model, sizeof(d->model));
+            free(mg);
+        }
+        /* default-capability.xml */
+        char capp[1024];
+        snprintf(capp, sizeof(capp), "%s/default-capability.xml", root);
+        size_t caplen = 0;
+        char *cap = pw_read_file(capp, &caplen);
+        if (cap) {
+            if (!d->model[0]) xml_extract(cap, "model", d->model, sizeof(d->model));
+            xml_extract(cap, "marketingname", d->marketing, sizeof(d->marketing));
+            xml_extract(cap, "firmwareversion", d->firmware, sizeof(d->firmware));
+            xml_extract(cap, "type", d->storage_type, sizeof(d->storage_type));
+            free(cap);
+        }
+        if (!d->model[0]) snprintf(d->model, sizeof(d->model), "WALKMAN");
+        if (!d->marketing[0]) snprintf(d->marketing, sizeof(d->marketing), "WALKMAN NWZ Series");
+    } else if (!d->marketing[0]) {
+        /* 本机媒体库：把路径末级当展示名，窗口里能看出在看哪份库 */
+        char *base = pw_basename(root);
+        snprintf(d->marketing, sizeof(d->marketing), "本机媒体库：%s", base && base[0] ? base : root);
+        free(base);
     }
-    if (!d->model[0]) snprintf(d->model, sizeof(d->model), "WALKMAN");
-    if (!d->marketing[0]) snprintf(d->marketing, sizeof(d->marketing), "WALKMAN NWZ Series");
 
     /* 容量 */
     struct statvfs vfs;
@@ -330,10 +401,23 @@ pw_device *pw_device_scan(const char *root) {
         d->used_bytes = d->capacity_bytes - d->free_bytes;
     }
 
-    /* MUSIC / PODCASTS */
+    /* 目录名：设备 MUSIC/PODCASTS，本机媒体库 music/Podcast（大小写不敏感） */
+    char music_sub[64] = "", pod_sub[64] = "";
+    if (!local) {
+        snprintf(music_sub, sizeof(music_sub), "MUSIC");
+        snprintf(pod_sub, sizeof(pod_sub), "PODCASTS");
+    } else {
+        /* 本机媒体库常见写法是 music/ 与 Podcast/（单数、首字母大写） */
+        if (!find_subdir_ci(root, "MUSIC", music_sub, sizeof(music_sub)))
+            find_subdir_ci(root, "music", music_sub, sizeof(music_sub));
+        if (!find_subdir_ci(root, "PODCASTS", pod_sub, sizeof(pod_sub)))
+            find_subdir_ci(root, "Podcast", pod_sub, sizeof(pod_sub));
+    }
+
     pw_strlist music = {0}, podcasts = {0};
-    scan_dir_rec(root, "MUSIC", &music, 0);
-    scan_dir_rec(root, "PODCASTS", &podcasts, 0);
+    if (music_sub[0]) scan_dir_rec(root, music_sub, &music, 0);
+    if (pod_sub[0]) scan_dir_rec(root, pod_sub, &podcasts, 0);
+    if (!music_sub[0]) scan_root_flat(root, &music);   /* 没有 music 目录：根下散装音频当音乐 */
     d->ntracks = music.n;
     d->tracks = calloc((size_t)(music.n ? music.n : 1), sizeof(pw_track*));
     for (int i = 0; i < music.n; i++) d->tracks[i] = track_new(music.v[i]);
@@ -342,6 +426,49 @@ pw_device *pw_device_scan(const char *root) {
     for (int i = 0; i < podcasts.n; i++) d->podcasts[i] = track_new(podcasts.v[i]);
     /* strlist 只释放数组，字符串所有权已转交 track */
     free(music.v); free(podcasts.v);
+
+    /* ---- 播客按节目分组：<播客目录>/<节目名>/*.mp3 ----
+       同一父目录（节目名）的单集归为一组，散装文件归到"未分类"。 */
+    char pod_prefix[1024];
+    snprintf(pod_prefix, sizeof(pod_prefix), "%s/%s/", root, pod_sub);
+    if (d->npodcasts > 0) {
+        d->podcast_shows = calloc((size_t)d->npodcasts, sizeof(pw_show));
+        d->npodcast_shows = 0;
+        for (int i = 0; i < d->npodcasts; i++) {
+            pw_track *t = d->podcasts[i];
+            /* 取播客目录之后的第一级目录名作节目名 */
+            const char *rel = strncmp(t->path, pod_prefix, strlen(pod_prefix)) == 0
+                                  ? t->path + strlen(pod_prefix) : NULL;
+            char show[256];
+            if (rel) {
+                const char *slash = strchr(rel, '/');
+                if (slash) {
+                    size_t n = (size_t)(slash - rel);
+                    if (n >= sizeof(show)) n = sizeof(show) - 1;
+                    memcpy(show, rel, n);
+                    show[n] = 0;
+                } else {
+                    snprintf(show, sizeof(show), "未分类");
+                }
+            } else {
+                snprintf(show, sizeof(show), "未分类");
+            }
+            /* 找同名的已有节目 */
+            int found = -1;
+            for (int k = 0; k < d->npodcast_shows; k++) {
+                if (strcmp(d->podcast_shows[k].name, show) == 0) { found = k; break; }
+            }
+            if (found < 0) {
+                found = d->npodcast_shows++;
+                pw_show *sh = &d->podcast_shows[found];
+                memset(sh, 0, sizeof(*sh));
+                sh->name = pw_strdup(show);
+                sh->episodes = calloc((size_t)d->npodcasts, sizeof(pw_track*));
+            }
+            pw_show *sh = &d->podcast_shows[found];
+            if (sh->episodes) sh->episodes[sh->nepisodes++] = t;
+        }
+    }
 
     /* recent: 取前 12 首 */
     d->nrecent = d->ntracks < 12 ? d->ntracks : 12;
@@ -356,6 +483,12 @@ void pw_device_free(pw_device *d) {
     free(d->root);
     for (int i = 0; i < d->ntracks; i++) track_free(d->tracks[i]);
     free(d->tracks);
+    for (int i = 0; i < d->npodcast_shows; i++) {
+        free(d->podcast_shows[i].name);
+        free(d->podcast_shows[i].episodes);
+        free(d->podcast_shows[i].cover);
+    }
+    free(d->podcast_shows);
     for (int i = 0; i < d->npodcasts; i++) track_free(d->podcasts[i]);
     free(d->podcasts);
     free(d->recent);

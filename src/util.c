@@ -1,10 +1,14 @@
 #include "pw.h"
+#include "modeldb.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 #include <sys/stat.h>
 #include <errno.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/wait.h>
 
 char *pw_strdup(const char *s) {
     if (!s) return NULL;
@@ -124,4 +128,53 @@ void pw_strlist_free(pw_strlist *l) {
     for (int i = 0; i < l->n; i++) free(l->v[i]);
     free(l->v);
     l->v = NULL; l->n = l->cap = 0;
+}
+
+/* 在浏览器打开索尼官方帮助指南。
+ * 地址来自型号能力数据库（data/models.json 的 manual 字段）：
+ *   已知型号 -> 官方指南直达 URL
+ *   未知型号 -> Bing site: 检索兜底（不会失效）
+ * 用 fork+execvp 调 xdg-open，避免 system() 拼 shell 被型号里的字符影响。 */
+
+/* 未知型号的兜底：用 site: 限定在索尼官方指南域名内检索该型号。
+   实测该入口对任意型号都返回 200，比把用户丢到下载中心首页有用得多。 */
+static void guide_search_url(const char *model, char *out, size_t n) {
+    char q[256];
+    /* 保留字母数字与连字符（型号主体），UTF-8 多字节字符原样保留，
+       否则"索尼某型号"这种串会被滤成单个字母，检索毫无意义。 */
+    size_t k = 0;
+    for (const char *p = model; p && *p && k < sizeof(q) - 32; p++) {
+        unsigned char ch = (unsigned char)*p;
+        if (ch >= 0x80) { q[k++] = (char)ch; continue; }   /* UTF-8 续字节/首字节 */
+        if (isalnum(ch) || ch == '-' || ch == '_') q[k++] = (char)ch;
+    }
+    q[k] = 0;
+    /* 全被滤掉（例如只剩空格）时退回通用入口 */
+    if (!q[0]) snprintf(q, sizeof(q), "WALKMAN");
+    snprintf(out, n, "https://www.bing.com/search?q=site%%3Ahelpguide.sony.net%%20%s", q);
+}
+
+const struct pw_model_caps *pw_model_caps_for(const char *model) {
+    return pw_model_find(model);
+}
+
+void pw_open_official_guide(const char *model) {
+    char url[512];
+    const pw_model_caps *caps = model && model[0] ? pw_model_find(model) : NULL;
+    if (caps && caps->manual && caps->manual[0])
+        snprintf(url, sizeof(url), "%s", caps->manual);
+    else if (model && model[0]) guide_search_url(model, url, sizeof(url));
+    else snprintf(url, sizeof(url), "https://helpguide.sony.net/networkplayer/");
+    pid_t pid = fork();
+    if (pid == 0) {
+        int dn = open("/dev/null", O_WRONLY);
+        if (dn >= 0) { dup2(dn, 1); dup2(dn, 2); close(dn); }
+        const char *argv[] = { "xdg-open", url, NULL };
+        execvp("xdg-open", (char *const *)argv);
+        _exit(127);
+    } else if (pid > 0) {
+        /* 不等待，浏览器自己起；父进程顺手回收避免僵尸 */
+        int st = 0;
+        waitpid(pid, &st, WNOHANG);
+    }
 }

@@ -91,7 +91,7 @@ static const char *config_path(void) {
     static char path[4096];
     const char *home = getenv("HOME");
     if (!home || !*home) home = ".";
-    snprintf(path, sizeof(path), "%s/.config/powerwalkman/sync.json", home);
+    snprintf(path, sizeof(path), "%s/.config/powernwz/sync.json", home);
     return path;
 }
 
