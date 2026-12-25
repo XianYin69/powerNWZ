@@ -7,7 +7,8 @@ arch=('x86_64')
 url='https://github.com/XianYin69/powerNWZ'
 license=('MIT')
 depends=('wayland' 'libxkbcommon' 'freetype2' 'fontconfig' 'ffmpeg')
-makedepends=('pkgconf' 'wayland-protocols' 'base-devel')
+# base-devel 是包组、不能当依赖，构建环境需自行具备；wayland-scanner 随 wayland 提供
+makedepends=('gcc' 'make' 'pkgconf')
 source=("${pkgname}-${pkgver}.tar.gz")
 sha256sums=('SKIP')
 
