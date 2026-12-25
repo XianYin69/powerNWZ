@@ -34,7 +34,7 @@ make                              # 生成 powernwz
 
 ## 构建与运行
 
-依赖：`wayland-client`、`wayland-cursor`、`xkbcommon`、`freetype2`、`fontconfig`；运行时 `ffplay`/`ffmpeg`/`pactl`；协议 XML 随仓库（`proto/`）。
+依赖：`wayland-client` >= 1.20（1.21+ 启用高精度滚轮 `axis_value120`）、`wayland-cursor`、`xkbcommon`、`freetype2`、`fontconfig`；运行时 `ffplay`/`ffmpeg`/`pactl`；协议 XML 随仓库（`proto/`）。
 
 ```sh
 make                              # 生成 powernwz

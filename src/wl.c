@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <errno.h>
 #include <xkbcommon/xkbcommon.h>
+#include <wayland-version.h>
 #include <linux/input-event-codes.h>
 #include <fcntl.h>
 
@@ -275,6 +276,7 @@ static void pointer_axis_discrete(void *data, struct wl_pointer *p, uint32_t axi
     }
     g_scroll_delta += discrete;
 }
+#if WAYLAND_VERSION_MAJOR > 1 || (WAYLAND_VERSION_MAJOR == 1 && WAYLAND_VERSION_MINOR >= 21)
 static void pointer_axis_value120(void *data, struct wl_pointer *p, uint32_t axis, int32_t value120) {
     pw_display *d = data;
     (void)p;
@@ -287,9 +289,12 @@ static void pointer_axis_value120(void *data, struct wl_pointer *p, uint32_t axi
     else if (value120 < 0) g_scroll_delta -= ((-value120) + 60) / 120;
     if (value120 != 0 && g_scroll_delta == 0) g_scroll_delta += value120 > 0 ? 1 : -1;
 }
+#endif
+#if WAYLAND_VERSION_MAJOR > 1 || (WAYLAND_VERSION_MAJOR == 1 && WAYLAND_VERSION_MINOR >= 23)
 static void pointer_axis_rel_dir(void *data, struct wl_pointer *p, uint32_t axis, uint32_t dir) {
     (void)data; (void)p; (void)axis; (void)dir;
 }
+#endif
 static const struct wl_pointer_listener pointer_listener = {
     .enter = pointer_enter,
     .leave = pointer_leave,
@@ -300,8 +305,12 @@ static const struct wl_pointer_listener pointer_listener = {
     .axis_source = pointer_axis_source,
     .axis_stop = pointer_axis_stop,
     .axis_discrete = pointer_axis_discrete,
+#if WAYLAND_VERSION_MAJOR > 1 || (WAYLAND_VERSION_MAJOR == 1 && WAYLAND_VERSION_MINOR >= 21)
     .axis_value120 = pointer_axis_value120,
+#endif
+#if WAYLAND_VERSION_MAJOR > 1 || (WAYLAND_VERSION_MAJOR == 1 && WAYLAND_VERSION_MINOR >= 23)
     .axis_relative_direction = pointer_axis_rel_dir,
+#endif
 };
 
 /* ------------ 拖拽接收（wl_data_device，display 层共享一份） ------------ */
